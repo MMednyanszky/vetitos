@@ -1,0 +1,16 @@
+name: Build
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - run: New-Item publish\portable.txt -ItemType File
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnekVetito-portable
+          path: publish

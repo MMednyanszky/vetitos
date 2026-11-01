@@ -4,7 +4,6 @@
         xmlns:ctl="clr-namespace:HymnProjector.Controls"
         Title="Vetítés" Width="960" Height="540" MinWidth="160" MinHeight="100"
         Background="Black" ResizeMode="CanResize"
-        WindowStartupLocation="CenterScreen"
-        MouseDoubleClick="Window_MouseDoubleClick">
+        WindowStartupLocation="Manual" ShowActivated="False">
     <ctl:FitTextControl x:Name="TextView" />
 </Window>

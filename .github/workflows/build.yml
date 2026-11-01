@@ -5,11 +5,28 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-      - run: New-Item publish\portable.txt -ItemType File
+
+      - name: Projektfájl keresése
+        id: proj
+        shell: pwsh
+        run: |
+          $p = Get-ChildItem -Recurse -Filter EnekVetito.csproj | Select-Object -First 1
+          if (-not $p) { Write-Error "Nem található az EnekVetito.csproj a repóban."; exit 1 }
+          Write-Host "Projekt: $($p.FullName)"
+          "path=$($p.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Fordítás
+        shell: pwsh
+        run: dotnet publish "${{ steps.proj.outputs.path }}" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$env:GITHUB_WORKSPACE/publish"
+
+      - name: Hordozható mód jelzője
+        shell: pwsh
+        run: New-Item publish/portable.txt -ItemType File -Force
+
       - uses: actions/upload-artifact@v4
         with:
           name: EnekVetito-portable

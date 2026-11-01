@@ -29,9 +29,19 @@ public sealed class AppSettings
 /// <summary>Beállítások mentése: %AppData%\EnekVetito\settings.json. Hiba esetén alapértékek.</summary>
 public static class SettingsService
 {
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EnekVetito", "settings.json");
-
+    private static string FilePath
+    {
+        get
+        {
+            string exeDir = AppContext.BaseDirectory;
+            string portableSettings = Path.Combine(exeDir, "settings.json");
+            bool portable = File.Exists(Path.Combine(exeDir, "portable.txt")) || File.Exists(portableSettings);
+            return portable
+                ? portableSettings
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                               "EnekVetito", "settings.json");
+        }
+    }
     public static AppSettings Load()
     {
         try

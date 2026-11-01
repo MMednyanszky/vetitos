@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using HymnProjector.Models;
 using HymnProjector.Services;
@@ -15,10 +16,13 @@ public partial class MainWindow : Window
     private readonly PresentationSession _session = new();
     private readonly AppSettings _settings = SettingsService.Load();
     private ProjectionWindow? _projection;
+    private List<DisplayInfo> _displays = new();
     private List<ParseIssue> _issues = new();
     private string? _currentPath;
     private Hymn? _verseListOwner;
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
+
+    private static readonly Brush BoundaryBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
 
     public MainWindow()
     {
@@ -39,12 +43,21 @@ public partial class MainWindow : Window
 
         _session.SetAppearance(FontBox.SelectedItem as string ?? "Segoe UI", _settings.MaxFontSize);
         _session.Changed += RefreshFromSession;
+        _session.Notice += msg => NoticeText.Text = msg;
+
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         _suppress = false;
         RefreshFromSession();
         UpdateProjectionButtons();
-        Loaded += (_, _) => AutoLoad();
+        Loaded += (_, _) =>
+        {
+            RefreshDisplays();   // az ablak kezelője már létezik, így a „nem ezen a kijelzőn" alapértelmezés számítható
+            AutoLoad();
+        };
     }
+
+    private IntPtr MyHandle => new WindowInteropHelper(this).Handle;
 
     // ---------- Fájl betöltése ----------
 
@@ -221,12 +234,12 @@ public partial class MainWindow : Window
     {
         if (!int.TryParse(GotoBox.Text, out int n))
         {
-            MessageText.Text = "Adjon meg egy számot (0–9999).";
+            NoticeText.Text = "Adjon meg egy számot (0–9999).";
             return;
         }
         Hymn? h = _session.Hymns.FirstOrDefault(x => x.Number == n);
-        if (h == null) MessageText.Text = $"Nincs {n}. sorszámú ének a betöltött fájlban.";
-        else { _session.SelectHymn(h); MessageText.Text = ""; }
+        if (h == null) NoticeText.Text = $"Nincs {n}. sorszámú ének a betöltött fájlban.";
+        else _session.SelectHymn(h);
     }
 
     /// <summary>A közös állapot változásakor frissíti a kezelőfelületet.</summary>
@@ -257,30 +270,106 @@ public partial class MainWindow : Window
             _suppress = previous;
         }
 
+        NoticeText.Text = "";
         StatusLabel.Text = _session.StatusText;
+        PositionText.Text = _session.PositionText;
+        PositionText.Foreground = BoundaryBrush;
+
         PrevVerseButton.IsEnabled = _session.CanPrevVerse;
         NextVerseButton.IsEnabled = _session.CanNextVerse;
         PrevHymnButton.IsEnabled = _session.CurrentHymn != null && !ReferenceEquals(_session.Hymns.FirstOrDefault(), _session.CurrentHymn);
         NextHymnButton.IsEnabled = _session.Hymns.Count > 0 && !ReferenceEquals(_session.Hymns.LastOrDefault(), _session.CurrentHymn);
     }
 
+    // ---------- Kijelzők ----------
+
+    private void RefreshDisplays_Click(object sender, RoutedEventArgs e) => RefreshDisplays();
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(() =>
+    {
+        RefreshDisplays();
+        // Felbontás/elrendezés változott: a teljes képernyős vetítést újra a választott kijelzőre igazítjuk.
+        if (_projection is { IsFullScreen: true } && DisplayBox.SelectedItem is DisplayInfo d)
+            _projection.EnterFullScreen(d, TopmostFor(d));
+    });
+
+    /// <summary>Újraolvassa a kijelzőlistát, és lehetőleg megtartja a korábbi választást.</summary>
+    private void RefreshDisplays()
+    {
+        string? wanted = (DisplayBox.SelectedItem as DisplayInfo)?.DeviceName ?? _settings.ProjectionDisplay;
+        _displays = DisplayService.GetDisplays().ToList();
+
+        DisplayInfo? chosen = _displays.FirstOrDefault(d => d.DeviceName == wanted);
+        if (chosen == null)
+        {
+            if (!string.IsNullOrEmpty(wanted) && DisplayBox.SelectedItem != null)
+                MessageText.Text = "A korábban választott kijelző már nem érhető el, másik kijelző lett kiválasztva.";
+            chosen = PreferredDisplay();
+        }
+
+        bool previous = _suppress;
+        _suppress = true;
+        DisplayBox.ItemsSource = _displays;
+        DisplayBox.SelectedItem = chosen;
+        _suppress = previous;
+
+        DisplayHint.Text = _displays.Count > 1
+            ? $"{_displays.Count} kijelző csatlakozik. A vetítés a kiválasztott kijelzőn jelenik meg; a kezelőablak a saját kijelzőjén marad."
+            : "Csak egy kijelző érzékelhető. Teljes képernyős vetítésnél a vetítőablak eltakarhatja ezt az ablakot: Alt+Tab-bal válthat vissza, a vetítésen pedig a nyílbillentyűk és a PageUp/PageDown is működnek.";
+    }
+
+    /// <summary>Alapértelmezett kijelző: az első, amelyiken nem a kezelőablak van (tipikusan a projektor).</summary>
+    private DisplayInfo PreferredDisplay()
+    {
+        DisplayInfo? mine = DisplayService.DisplayOf(MyHandle);
+        return _displays.FirstOrDefault(d => mine == null || d.DeviceName != mine.DeviceName) ?? _displays[0];
+    }
+
+    /// <summary>Legfelül tartjuk a vetítést, ha másik kijelzőn van, mint a kezelőablak (egy monitornál nem, hogy a kezelőablak elérhető maradjon).</summary>
+    private bool TopmostFor(DisplayInfo display)
+    {
+        if (_displays.Count < 2) return false;
+        DisplayInfo? mine = DisplayService.DisplayOf(MyHandle);
+        return mine == null || mine.DeviceName != display.DeviceName;
+    }
+
+    private void DisplayBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress || DisplayBox.SelectedItem is not DisplayInfo d) return;
+        _settings.ProjectionDisplay = d.DeviceName;
+        _projection?.MoveToDisplay(d, TopmostFor(d));   // nyitott vetítés azonnal átkerül az új kijelzőre
+    }
+
     // ---------- Vetítés ----------
 
     private void StartProjection_Click(object sender, RoutedEventArgs e)
     {
-        if (_projection != null) { _projection.Activate(); return; }
+        if (_projection != null) return;
+
+        RefreshDisplays();
+        if (DisplayBox.SelectedItem is not DisplayInfo display)
+        {
+            ShowProblem("Nem található kijelző a vetítéshez.", true);
+            return;
+        }
+
         try
         {
             _projection = new ProjectionWindow(_session);
             _projection.Closed += (_, _) => { _projection = null; UpdateProjectionButtons(); };
-            _projection.Show();
-            if (StartFullScreenCheck.IsChecked == true) _projection.SetFullScreen(true);
-            _projection.Activate();
+            _projection.FullScreenChanged += UpdateProjectionButtons;
+            _projection.Show();                       // ShowActivated=False: a kezelőablak megtartja a fókuszt
+
+            if (StartFullScreenCheck.IsChecked == true) _projection.EnterFullScreen(display, TopmostFor(display));
+            else _projection.MoveToDisplay(display, false);
+
             UpdateProjectionButtons();
         }
         catch (Exception ex)
         {
+            _projection?.Close();
             _projection = null;
+            UpdateProjectionButtons();
             ShowProblem("A vetítőablak nem nyitható meg: " + ex.Message, true);
         }
     }
@@ -289,8 +378,15 @@ public partial class MainWindow : Window
 
     private void FullScreen_Click(object sender, RoutedEventArgs e)
     {
-        _projection?.ToggleFullScreen();
-        _projection?.Activate();
+        if (_projection == null) return;
+        if (_projection.IsFullScreen)
+        {
+            _projection.ExitFullScreen();
+        }
+        else if (DisplayBox.SelectedItem is DisplayInfo d)
+        {
+            _projection.EnterFullScreen(d, TopmostFor(d));
+        }
     }
 
     private void UpdateProjectionButtons()
@@ -299,6 +395,9 @@ public partial class MainWindow : Window
         StartButton.IsEnabled = !open;
         CloseProjButton.IsEnabled = open;
         FullScreenButton.IsEnabled = open;
+        FullScreenButton.Content = open && _projection!.IsFullScreen
+            ? "Kilépés a teljes képernyőből (Esc)"
+            : "Teljes képernyő";
     }
 
     // ---------- Billentyűk, zárás ----------
@@ -319,6 +418,7 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;   // statikus esemény: le kell iratkozni
         _settings.StartFullScreen = StartFullScreenCheck.IsChecked == true;
         SettingsService.Save(_settings);
         _projection?.Close();

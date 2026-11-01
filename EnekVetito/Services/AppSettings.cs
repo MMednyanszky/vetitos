@@ -14,6 +14,7 @@ public sealed class AppSettings
     public double MaxFontSize { get; set; } = 160;
     public bool StartFullScreen { get; set; }
     public string? LastFilePath { get; set; }
+    public string? ProjectionDisplay { get; set; }
 
     public void Normalize()
     {

@@ -15,6 +15,8 @@ public sealed class AppSettings
     public bool StartFullScreen { get; set; }
     public string? LastFilePath { get; set; }
     public string? ProjectionDisplay { get; set; }
+    public string? LastPlaylistPath { get; set; }
+    public bool AutoAdvance { get; set; } = true;
 
     public void Normalize()
     {

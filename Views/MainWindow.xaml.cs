@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,13 +13,18 @@ namespace HymnProjector.Views;
 public partial class MainWindow : Window
 {
     public sealed record VerseItem(int Index, string Label, string Text);
+    public sealed record PlaylistEntry(int Index, string Label);
 
     private readonly PresentationSession _session = new();
     private readonly AppSettings _settings = SettingsService.Load();
+    private readonly HashSet<PlaylistItem> _missing = new();   // hiányzó ének/fájl az énekrendben
     private ProjectionWindow? _projection;
     private List<DisplayInfo> _displays = new();
     private List<ParseIssue> _issues = new();
     private string? _currentPath;
+    private string? _playlistPath;
+    private string? _lastMediaDir;
+    private bool _playlistDirty;
     private Hymn? _verseListOwner;
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
@@ -40,9 +46,12 @@ public partial class MainWindow : Window
         FontSizeSlider.Value = _settings.MaxFontSize;
         FontSizeValue.Text = $"{_settings.MaxFontSize:0}";
         StartFullScreenCheck.IsChecked = _settings.StartFullScreen;
+        AutoAdvanceCheck.IsChecked = _settings.AutoAdvance;
 
         _session.SetAppearance(FontBox.SelectedItem as string ?? "Segoe UI", _settings.MaxFontSize);
+        _session.SetAutoAdvance(_settings.AutoAdvance);
         _session.Changed += RefreshFromSession;
+        _session.PlaylistChanged += RecheckMissing;
         _session.Notice += msg => NoticeText.Text = msg;
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -54,12 +63,13 @@ public partial class MainWindow : Window
         {
             RefreshDisplays();   // az ablak kezelője már létezik, így a „nem ezen a kijelzőn" alapértelmezés számítható
             AutoLoad();
+            AutoLoadPlaylist();
         };
     }
 
     private IntPtr MyHandle => new WindowInteropHelper(this).Handle;
 
-    // ---------- Fájl betöltése ----------
+    // ---------- Énekfájl betöltése ----------
 
     private void AutoLoad()
     {
@@ -219,6 +229,12 @@ public partial class MainWindow : Window
     private void NextHymn_Click(object sender, RoutedEventArgs e) => _session.NextHymn();
     private void PrevVerse_Click(object sender, RoutedEventArgs e) => _session.PrevVerse();
     private void NextVerse_Click(object sender, RoutedEventArgs e) => _session.NextVerse();
+    private void PrevItem_Click(object sender, RoutedEventArgs e) => _session.PrevItem();
+    private void NextItem_Click(object sender, RoutedEventArgs e) => _session.NextItem();
+
+    private void MediaPlay_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Play);
+    private void MediaPause_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Pause);
+    private void MediaRestart_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Restart);
 
     private void GotoBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         => e.Handled = !e.Text.All(char.IsAsciiDigit);
@@ -264,6 +280,8 @@ public partial class MainWindow : Window
                     .Select((v, i) => new VerseItem(i, $"{i + 1}. versszak", v.Text)).ToList();
             }
             VerseList.SelectedIndex = current == null ? -1 : _session.VerseIndex;
+
+            RebuildPlaylistView();
         }
         finally
         {
@@ -274,11 +292,331 @@ public partial class MainWindow : Window
         StatusLabel.Text = _session.StatusText;
         PositionText.Text = _session.PositionText;
         PositionText.Foreground = BoundaryBrush;
+        PlaylistStatus.Text = _session.PlaylistStatusText;
+        MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
 
         PrevVerseButton.IsEnabled = _session.CanPrevVerse;
         NextVerseButton.IsEnabled = _session.CanNextVerse;
+        PrevItemButton.IsEnabled = _session.PlaylistIndex > 0;
+        NextItemButton.IsEnabled = _session.PlaylistItems.Count > 0 && _session.PlaylistIndex < _session.PlaylistItems.Count - 1;
         PrevHymnButton.IsEnabled = _session.CurrentHymn != null && !ReferenceEquals(_session.Hymns.FirstOrDefault(), _session.CurrentHymn);
         NextHymnButton.IsEnabled = _session.Hymns.Count > 0 && !ReferenceEquals(_session.Hymns.LastOrDefault(), _session.CurrentHymn);
+    }
+
+    // ---------- Énekrend ----------
+
+    private void RecheckMissing()
+    {
+        _missing.Clear();
+        foreach (PlaylistItem it in _session.PlaylistItems)
+        {
+            bool missing = it.Kind == PlaylistItemKind.Hymn
+                ? !_session.Hymns.Any(h => h.Number == it.Number)
+                : string.IsNullOrEmpty(it.FilePath) || !File.Exists(it.FilePath);
+            if (missing) _missing.Add(it);
+        }
+    }
+
+    private void RebuildPlaylistView()
+    {
+        int selected = PlaylistList.SelectedIndex;
+        int playing = _session.PlaylistIndex;
+
+        var entries = _session.PlaylistItems.Select((it, i) => new PlaylistEntry(i,
+            $"{(i == playing ? "▶" : "   ")} {i + 1}. {it.Describe()}{(_missing.Contains(it) ? "    ⚠ hiányzik" : "")}")).ToList();
+
+        PlaylistList.ItemsSource = entries;
+        if (selected >= 0 && selected < entries.Count) PlaylistList.SelectedIndex = selected;
+        if (playing >= 0 && playing < entries.Count) PlaylistList.ScrollIntoView(entries[playing]);
+    }
+
+    private void MarkDirty()
+    {
+        _playlistDirty = true;
+        UpdatePlaylistHeader();
+    }
+
+    private void UpdatePlaylistHeader()
+    {
+        string name = _playlistPath == null ? "(új énekrend, nincs elmentve)" : Path.GetFileNameWithoutExtension(_playlistPath);
+        PlaylistNameText.Text = name + (_playlistDirty ? "  *" : "");
+    }
+
+    private void AutoAdvance_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        bool on = AutoAdvanceCheck.IsChecked == true;
+        _settings.AutoAdvance = on;
+        _session.SetAutoAdvance(on);
+    }
+
+    private void AddSelectedHymn_Click(object sender, RoutedEventArgs e)
+    {
+        if (HymnList.SelectedItem is not Hymn h)
+        {
+            NoticeText.Text = "Előbb válasszon ki egy éneket a listából.";
+            return;
+        }
+        _session.AddToPlaylist(PlaylistItem.ForHymn(h.Number));
+        MarkDirty();
+        PlaylistList.SelectedIndex = _session.PlaylistItems.Count - 1;
+    }
+
+    private void NumbersBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { AddNumbers_Click(sender, e); e.Handled = true; }
+    }
+
+    private void AddNumbers_Click(object sender, RoutedEventArgs e)
+    {
+        string[] tokens = NumbersBox.Text.Split(new[] { ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0)
+        {
+            NoticeText.Text = "Írjon be egy vagy több sorszámot, vesszővel elválasztva (pl. 12, 45, 100).";
+            return;
+        }
+
+        var rejected = new List<string>();
+        int added = 0;
+        foreach (string t in tokens)
+        {
+            if (!int.TryParse(t, out int n) || n < 0 || n > 9999 || !_session.Hymns.Any(h => h.Number == n))
+            {
+                rejected.Add(t);
+                continue;
+            }
+            _session.AddToPlaylist(PlaylistItem.ForHymn(n));
+            added++;
+        }
+
+        if (added > 0)
+        {
+            MarkDirty();
+            PlaylistList.SelectedIndex = _session.PlaylistItems.Count - 1;
+        }
+        NumbersBox.Text = string.Join(", ", rejected);
+        NoticeText.Text = rejected.Count == 0
+            ? $"{added} ének hozzáadva az énekrendhez."
+            : $"{added} ének hozzáadva. Nem található vagy érvénytelen sorszám: {string.Join(", ", rejected)}.";
+    }
+
+    private void AddImage_Click(object sender, RoutedEventArgs e) => AddMedia(PlaylistItemKind.Image);
+    private void AddVideo_Click(object sender, RoutedEventArgs e) => AddMedia(PlaylistItemKind.Video);
+
+    private void AddMedia(PlaylistItemKind kind)
+    {
+        bool image = kind == PlaylistItemKind.Image;
+        var dlg = new OpenFileDialog
+        {
+            Title = image ? "Képek kiválasztása" : "Videók kiválasztása",
+            Filter = image
+                ? "Képek (*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff)|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|Minden fájl (*.*)|*.*"
+                : "Videók (*.mp4;*.m4v;*.wmv;*.avi;*.mov)|*.mp4;*.m4v;*.wmv;*.avi;*.mov|Minden fájl (*.*)|*.*",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+        if (_lastMediaDir != null && Directory.Exists(_lastMediaDir)) dlg.InitialDirectory = _lastMediaDir;
+        if (dlg.ShowDialog(this) != true) return;
+
+        _lastMediaDir = Path.GetDirectoryName(dlg.FileName);
+        foreach (string f in dlg.FileNames)
+            _session.AddToPlaylist(PlaylistItem.ForMedia(kind, f));
+
+        MarkDirty();
+        PlaylistList.SelectedIndex = _session.PlaylistItems.Count - 1;
+    }
+
+    private void MoveUp_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
+    private void MoveDown_Click(object sender, RoutedEventArgs e) => MoveSelected(1);
+
+    private void MoveSelected(int delta)
+    {
+        int i = PlaylistList.SelectedIndex;
+        if (i < 0) { NoticeText.Text = "Előbb jelöljön ki egy elemet az énekrendben."; return; }
+        int target = i + delta;
+        if (target < 0 || target >= _session.PlaylistItems.Count) return;
+
+        int newIndex = _session.MoveInPlaylist(i, delta);
+        MarkDirty();
+        PlaylistList.SelectedIndex = newIndex;
+    }
+
+    private void RemoveItem_Click(object sender, RoutedEventArgs e) => RemoveSelected();
+
+    private void RemoveSelected()
+    {
+        int i = PlaylistList.SelectedIndex;
+        if (i < 0) { NoticeText.Text = "Előbb jelöljön ki egy elemet az énekrendben."; return; }
+
+        _session.RemoveFromPlaylist(i);
+        MarkDirty();
+        int count = _session.PlaylistItems.Count;
+        PlaylistList.SelectedIndex = count == 0 ? -1 : Math.Min(i, count - 1);
+    }
+
+    private void PlayItem_Click(object sender, RoutedEventArgs e)
+    {
+        int i = PlaylistList.SelectedIndex;
+        if (i < 0) { NoticeText.Text = "Előbb jelöljön ki egy elemet az énekrendben."; return; }
+        _session.PlayPlaylistItem(i);
+    }
+
+    private void PlaylistList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        // Csak elemre kattintva (üres területre nem).
+        if (e.OriginalSource is DependencyObject d &&
+            ItemsControl.ContainerFromElement(PlaylistList, d) is ListBoxItem &&
+            PlaylistList.SelectedIndex >= 0)
+        {
+            _session.PlayPlaylistItem(PlaylistList.SelectedIndex);
+            e.Handled = true;
+        }
+    }
+
+    private void PlaylistList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete) { RemoveSelected(); e.Handled = true; }
+    }
+
+    // ---------- Énekrend mentése és betöltése ----------
+
+    private void NewPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmDiscardPlaylist()) return;
+        _session.SetPlaylist(Array.Empty<PlaylistItem>());
+        _playlistPath = null;
+        _playlistDirty = false;
+        UpdatePlaylistHeader();
+    }
+
+    private void OpenPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmDiscardPlaylist()) return;
+
+        var dlg = new OpenFileDialog
+        {
+            Title = "Énekrend megnyitása",
+            Filter = "Énekrend (*.enekrend)|*.enekrend|Minden fájl (*.*)|*.*",
+            CheckFileExists = true
+        };
+        string? dir = _playlistPath != null ? Path.GetDirectoryName(_playlistPath) : null;
+        if (dir != null && Directory.Exists(dir)) dlg.InitialDirectory = dir;
+
+        if (dlg.ShowDialog(this) == true) LoadPlaylistFile(dlg.FileName, interactive: true);
+    }
+
+    private void AutoLoadPlaylist()
+    {
+        string? path = _settings.LastPlaylistPath;
+        if (!string.IsNullOrEmpty(path) && File.Exists(path)) LoadPlaylistFile(path, interactive: false);
+    }
+
+    private void LoadPlaylistFile(string path, bool interactive)
+    {
+        try
+        {
+            LoadedPlaylist pl = PlaylistService.Load(path);
+
+            // Az énekrendhez mentett énekfájl betöltése, ha az más, mint a jelenlegi.
+            if (!string.IsNullOrWhiteSpace(pl.HymnFile))
+            {
+                if (!File.Exists(pl.HymnFile))
+                {
+                    pl.Warnings.Add("Az énekrendhez mentett énekfájl nem található: " + pl.HymnFile +
+                                    ". A jelenleg betöltött énekfájlt használjuk.");
+                }
+                else if (_currentPath == null ||
+                         !string.Equals(Path.GetFullPath(pl.HymnFile), Path.GetFullPath(_currentPath),
+                                        StringComparison.OrdinalIgnoreCase))
+                {
+                    LoadFile(pl.HymnFile, interactive: false);
+                }
+            }
+
+            _session.SetPlaylist(pl.Items);
+            _playlistPath = path;
+            _playlistDirty = false;
+            _settings.LastPlaylistPath = path;
+            SettingsService.Save(_settings);
+            UpdatePlaylistHeader();
+
+            string msg = $"Énekrend betöltve: {pl.Items.Count} elem.";
+            if (_missing.Count > 0) msg += $" ⚠ {_missing.Count} elem hiányzik (ének vagy fájl).";
+            if (pl.Warnings.Count > 0) msg += $" Figyelmeztetés: {pl.Warnings.Count}.";
+            MessageText.Text = msg;
+
+            if (pl.Warnings.Count > 0 && interactive)
+                MessageBox.Show(this, string.Join(Environment.NewLine, pl.Warnings), "Énekrend betöltése",
+                                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (HymnFormatException ex)
+        {
+            ShowProblem(ex.Message, interactive);
+        }
+        catch (Exception ex)
+        {
+            ShowProblem("Váratlan hiba az énekrend betöltésekor: " + ex.Message, interactive);
+        }
+    }
+
+    private void SavePlaylist_Click(object sender, RoutedEventArgs e) => SavePlaylist(saveAs: false);
+    private void SavePlaylistAs_Click(object sender, RoutedEventArgs e) => SavePlaylist(saveAs: true);
+
+    /// <summary>Elmenti az énekrendet. Igaz, ha sikerült.</summary>
+    private bool SavePlaylist(bool saveAs)
+    {
+        string? path = _playlistPath;
+        if (saveAs || path == null)
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "Énekrend mentése",
+                Filter = "Énekrend (*.enekrend)|*.enekrend",
+                DefaultExt = PlaylistService.Extension,
+                AddExtension = true,
+                FileName = path != null ? Path.GetFileName(path) : "énekrend " + DateTime.Today.ToString("yyyy-MM-dd")
+            };
+            string? dir = path != null ? Path.GetDirectoryName(path) : null;
+            if (dir != null && Directory.Exists(dir)) dlg.InitialDirectory = dir;
+            if (dlg.ShowDialog(this) != true) return false;
+            path = dlg.FileName;
+        }
+
+        try
+        {
+            PlaylistService.Save(path, _session.PlaylistItems, _currentPath);
+            _playlistPath = path;
+            _playlistDirty = false;
+            _settings.LastPlaylistPath = path;
+            SettingsService.Save(_settings);
+            UpdatePlaylistHeader();
+            MessageText.Text = "Énekrend elmentve: " + path;
+            return true;
+        }
+        catch (HymnFormatException ex)
+        {
+            ShowProblem(ex.Message, true);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            ShowProblem("Váratlan hiba az énekrend mentésekor: " + ex.Message, true);
+            return false;
+        }
+    }
+
+    /// <summary>Mentetlen módosításnál rákérdez. Igaz, ha folytatható a művelet.</summary>
+    private bool ConfirmDiscardPlaylist()
+    {
+        if (!_playlistDirty || (_session.PlaylistItems.Count == 0 && _playlistPath == null)) return true;
+
+        MessageBoxResult r = MessageBox.Show(this,
+            "Az énekrend módosult, és még nincs elmentve. Menti a változásokat?",
+            "Énekvetítő", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+
+        if (r == MessageBoxResult.Cancel) return false;
+        if (r == MessageBoxResult.Yes) return SavePlaylist(saveAs: false);
+        return true;
     }
 
     // ---------- Kijelzők ----------
@@ -418,6 +756,8 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (!ConfirmDiscardPlaylist()) { e.Cancel = true; return; }   // mentetlen énekrend: a felhasználó dönt
+
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;   // statikus esemény: le kell iratkozni
         _settings.StartFullScreen = StartFullScreenCheck.IsChecked == true;
         SettingsService.Save(_settings);

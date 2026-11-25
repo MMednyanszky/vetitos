@@ -1,18 +1,21 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using HymnProjector.Services;
 
 namespace HymnProjector.Views;
 
 /// <summary>
-/// Kizárólag a vetített szöveget mutatja. A kijelzőre helyezést és a teljes képernyőt a kezelőablak kéri.
-/// Billentyűzetről csak a versszaklépés és az Esc (kilépés a teljes képernyőből) működik.
+/// Kizárólag a vetített tartalmat mutatja (szöveg, kép vagy videó). A kijelzőre helyezést és a
+/// teljes képernyőt a kezelőablak kéri. Billentyűzetről a léptetés és az Esc működik.
 /// </summary>
 public partial class ProjectionWindow : Window
 {
     private readonly PresentationSession _session;
     private PixelRect? _windowedBounds;   // az ablakos állapot helye (pixel), a visszaálláshoz
+    private ContentType _shownType = ContentType.None;
+    private int _shownVersion = -1;
 
     public bool IsFullScreen { get; private set; }
     public event Action? FullScreenChanged;
@@ -25,20 +28,114 @@ public partial class ProjectionWindow : Window
         _session = session;
         _session.Changed += Refresh;
         _session.AppearanceChanged += Refresh;
+        _session.MediaCommandRequested += OnMediaCommand;
         Closed += (_, _) =>
         {
             _session.Changed -= Refresh;
             _session.AppearanceChanged -= Refresh;
+            _session.MediaCommandRequested -= OnMediaCommand;
+            ClearMedia();
         };
         Refresh();
     }
+
+    // ---------- Tartalom ----------
 
     private void Refresh()
     {
         TextView.FontFamilyName = _session.FontFamilyName;
         TextView.MaxFontSize = _session.MaxFontSize;
-        TextView.Text = _session.CurrentVerseText;
+
+        ContentType type = _session.CurrentContent;
+        bool isMedia = type is ContentType.Image or ContentType.Video;
+
+        if (!isMedia)
+        {
+            if (_shownType is ContentType.Image or ContentType.Video) ClearMedia();
+            TextView.Visibility = Visibility.Visible;
+            TextView.Text = _session.CurrentVerseText;
+        }
+        else if (type != _shownType || _shownVersion != _session.ContentVersion)
+        {
+            ShowMedia(type, _session.CurrentMediaPath);   // csak új tartalomnál töltünk újra
+        }
+
+        _shownType = type;
+        _shownVersion = _session.ContentVersion;
     }
+
+    private void ShowMedia(ContentType type, string? path)
+    {
+        ClearMedia();
+        TextView.Text = "";
+        TextView.Visibility = Visibility.Collapsed;
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            if (type == ContentType.Image)
+            {
+                ImageView.Source = LoadImage(path);
+                ImageView.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                VideoView.Visibility = Visibility.Visible;
+                VideoView.Source = new Uri(path, UriKind.Absolute);
+                VideoView.Play();
+            }
+        }
+        catch (Exception ex)
+        {
+            _session.Report("A tartalom nem jeleníthető meg: " + ex.Message);
+        }
+    }
+
+    private static BitmapImage LoadImage(string path)
+    {
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;   // betöltés után a fájl nem marad zárolva
+        bmp.UriSource = new Uri(path, UriKind.Absolute);
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+
+    private void ClearMedia()
+    {
+        try
+        {
+            VideoView.Stop();
+            VideoView.Close();
+            VideoView.Source = null;
+        }
+        catch { /* nincs betöltött média */ }
+        VideoView.Visibility = Visibility.Collapsed;
+        ImageView.Source = null;
+        ImageView.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnMediaCommand(MediaCommand command)
+    {
+        if (_shownType != ContentType.Video) return;
+        try
+        {
+            switch (command)
+            {
+                case MediaCommand.Play: VideoView.Play(); break;
+                case MediaCommand.Pause: VideoView.Pause(); break;
+                case MediaCommand.Restart: VideoView.Position = TimeSpan.Zero; VideoView.Play(); break;
+            }
+        }
+        catch { /* a videó közben megszűnt */ }
+    }
+
+    private void Video_Failed(object sender, ExceptionRoutedEventArgs e)
+        => _session.Report("A videó nem játszható le: " + e.ErrorException?.Message +
+                           " (Javasolt formátum: MP4, H.264 képpel és AAC hanggal.)");
+
+    // ---------- Kijelző és teljes képernyő ----------
 
     /// <summary>
     /// Áthelyezi az ablakot a megadott kijelzőre. Teljes képernyős módban az egész kijelzőt kitölti,

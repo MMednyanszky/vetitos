@@ -1,10 +1,14 @@
+using System.IO;
 using HymnProjector.Models;
 
 namespace HymnProjector.Services;
 
+public enum ContentType { None, Verse, Image, Video }
+public enum MediaCommand { Play, Pause, Restart }
+
 /// <summary>
-/// A kezelőablak és a vetítőablak közös állapota: betöltött énekek, aktuális ének és versszak,
-/// megjelenési beállítások. Mindkét ablak ezt figyeli, így mindig szinkronban vannak.
+/// A kezelőablak és a vetítőablak közös állapota: énekek, énekrend, az aktuális tartalom
+/// (versszak, kép vagy videó) és a megjelenési beállítások.
 /// </summary>
 public sealed class PresentationSession
 {
@@ -13,24 +17,68 @@ public sealed class PresentationSession
 
     public event Action? Changed;
     public event Action? AppearanceChanged;
-    /// <summary>Rövid tájékoztatás (pl. „ez az utolsó versszak"), ha a lépés nem hajtható végre. Nem hiba.</summary>
+    public event Action? PlaylistChanged;
     public event Action<string>? Notice;
+    public event Action<MediaCommand>? MediaCommandRequested;
+
+    private readonly List<PlaylistItem> _items = new();
+    private ContentType _media = ContentType.None;
 
     public IReadOnlyList<Hymn> Hymns { get; private set; } = Array.Empty<Hymn>();
     public Hymn? CurrentHymn { get; private set; }
     public int VerseIndex { get; private set; }
 
+    /// <summary>A kép/videó útvonala, ha éppen ilyen tartalom van a vetítőn.</summary>
+    public string? CurrentMediaPath { get; private set; }
+
+    /// <summary>Növekszik, valahányszor új tartalom kerül a vetítőre (versszakváltáskor nem).</summary>
+    public int ContentVersion { get; private set; }
+
+    public IReadOnlyList<PlaylistItem> PlaylistItems => _items;
+    /// <summary>A vetített énekrendi elem sorszáma (0-tól), vagy -1, ha nem az énekrendből vetítünk.</summary>
+    public int PlaylistIndex { get; private set; } = -1;
+    public bool AutoAdvance { get; private set; } = true;
+
     public string FontFamilyName { get; private set; } = "Segoe UI";
     public double MaxFontSize { get; private set; } = 160;
 
+    public ContentType CurrentContent => CurrentHymn != null ? ContentType.Verse : _media;
+
     public string CurrentVerseText => CurrentHymn?.Verses[VerseIndex].Text ?? "";
 
-    public string StatusText => CurrentHymn == null
-        ? "Nincs kiválasztott ének"
-        : $"{CurrentHymn.Number}. ének – {VerseIndex + 1}/{CurrentHymn.Verses.Count}. versszak";
+    public string StatusText
+    {
+        get
+        {
+            string file = Path.GetFileName(CurrentMediaPath ?? "");
+            Hymn? h = CurrentHymn;
+            if (h != null) return $"{h.Number}. ének – {VerseIndex + 1}/{h.Verses.Count}. versszak";
+            if (_media == ContentType.Image) return "Kép: " + file;
+            if (_media == ContentType.Video) return "Videó: " + file;
+            return PlaylistIndex >= 0 ? "Az énekrend aktuális eleme nem jeleníthető meg" : "Nincs kiválasztott ének";
+        }
+    }
 
-    public bool CanNextVerse => CurrentHymn != null && VerseIndex < CurrentHymn.Verses.Count - 1;
-    public bool CanPrevVerse => CurrentHymn != null && VerseIndex > 0;
+    public string PlaylistStatusText
+    {
+        get
+        {
+            if (PlaylistIndex < 0 || PlaylistIndex >= _items.Count) return "";
+            string next = HasNextItem
+                ? " – következő: " + _items[PlaylistIndex + 1].Describe()
+                : " – ez az énekrend utolsó eleme";
+            return $"Énekrend: {PlaylistIndex + 1}/{_items.Count}. elem{next}";
+        }
+    }
+
+    private bool HasNextItem => PlaylistIndex >= 0 && PlaylistIndex < _items.Count - 1;
+    private bool HasPrevItem => PlaylistIndex > 0;
+
+    public bool CanNextVerse =>
+        (CurrentHymn != null && VerseIndex < CurrentHymn.Verses.Count - 1) || (AutoAdvance && HasNextItem);
+
+    public bool CanPrevVerse =>
+        (CurrentHymn != null && VerseIndex > 0) || (AutoAdvance && HasPrevItem);
 
     /// <summary>Jelzés az ének elejéről/végéről; üres, ha az ének közepén járunk.</summary>
     public string PositionText
@@ -46,19 +94,34 @@ public sealed class PresentationSession
         }
     }
 
+    // ---------- Énekek ----------
+
     public void SetHymns(IReadOnlyList<Hymn> hymns)
     {
         Hymns = hymns;
-        CurrentHymn = null;
-        VerseIndex = 0;
+        ClearContent();
+        PlaylistIndex = -1;
+        ContentVersion++;
+        PlaylistChanged?.Invoke();   // a hiányzó énekek jelzése miatt
         Changed?.Invoke();
     }
 
+    /// <summary>Ének kiválasztása a listából: kilép az énekrendből (az énekrend megmarad).</summary>
     public void SelectHymn(Hymn? hymn)
     {
+        PlaylistIndex = -1;
+        ClearContent();
         CurrentHymn = hymn;
-        VerseIndex = 0;
+        ContentVersion++;
         Changed?.Invoke();
+    }
+
+    private void ClearContent()
+    {
+        CurrentHymn = null;
+        VerseIndex = 0;
+        _media = ContentType.None;
+        CurrentMediaPath = null;
     }
 
     public bool GoToVerse(int index)
@@ -71,20 +134,46 @@ public sealed class PresentationSession
         return true;
     }
 
-    /// <summary>Következő versszak. A végén nem hiba: értesítést küld, és nem változtat semmit.</summary>
+    /// <summary>
+    /// Következő versszak. Az ének végén, ha az automatikus továbblépés be van kapcsolva és van
+    /// következő énekrendi elem, arra lép. Egyébként nem hiba: értesítést küld.
+    /// </summary>
     public bool NextVerse()
     {
-        if (CurrentHymn == null) { Notice?.Invoke("Nincs kiválasztott ének."); return false; }
-        if (!CanNextVerse) { Notice?.Invoke("Ez az ének utolsó versszaka, nincs több versszak."); return false; }
-        return GoToVerse(VerseIndex + 1);
+        if (CurrentHymn != null && VerseIndex < CurrentHymn.Verses.Count - 1) return GoToVerse(VerseIndex + 1);
+        if (AutoAdvance && HasNextItem) return PlayPlaylistItem(PlaylistIndex + 1);
+        Notice?.Invoke(NoNextMessage());
+        return false;
     }
 
-    /// <summary>Előző versszak. Az elején nem hiba: értesítést küld, és nem változtat semmit.</summary>
     public bool PrevVerse()
     {
-        if (CurrentHymn == null) { Notice?.Invoke("Nincs kiválasztott ének."); return false; }
-        if (!CanPrevVerse) { Notice?.Invoke("Ez az ének első versszaka, nincs előző versszak."); return false; }
-        return GoToVerse(VerseIndex - 1);
+        if (CurrentHymn != null && VerseIndex > 0) return GoToVerse(VerseIndex - 1);
+        if (AutoAdvance && HasPrevItem) return PlayPlaylistItem(PlaylistIndex - 1, startAtEnd: true);
+        Notice?.Invoke(NoPrevMessage());
+        return false;
+    }
+
+    private string NoNextMessage()
+    {
+        if (CurrentContent == ContentType.None && PlaylistIndex < 0) return "Nincs kiválasztott elem.";
+        if (PlaylistIndex >= 0 && !HasNextItem) return "Az énekrend végére értél, nincs több elem.";
+        if (CurrentHymn != null)
+            return PlaylistIndex >= 0
+                ? "Az ének utolsó versszaka. A következő elemre a „Következő elem” gombbal léphet."
+                : "Ez az ének utolsó versszaka, nincs több versszak.";
+        return "A következő elemre a „Következő elem” gombbal léphet.";
+    }
+
+    private string NoPrevMessage()
+    {
+        if (CurrentContent == ContentType.None && PlaylistIndex < 0) return "Nincs kiválasztott elem.";
+        if (PlaylistIndex >= 0 && !HasPrevItem) return "Ez az énekrend első eleme, nincs előző elem.";
+        if (CurrentHymn != null)
+            return PlaylistIndex >= 0
+                ? "Az ének első versszaka. Az előző elemre az „Előző elem” gombbal léphet."
+                : "Ez az ének első versszaka, nincs előző versszak.";
+        return "Az előző elemre az „Előző elem” gombbal léphet.";
     }
 
     public bool GoToLastVerse() => GoToVerse(int.MaxValue);
@@ -111,6 +200,119 @@ public sealed class PresentationSession
             if (ReferenceEquals(Hymns[i], CurrentHymn)) return i;
         return -1;
     }
+
+    // ---------- Énekrend ----------
+
+    public void SetAutoAdvance(bool value)
+    {
+        AutoAdvance = value;
+        Changed?.Invoke();
+    }
+
+    public void SetPlaylist(IEnumerable<PlaylistItem> items)
+    {
+        _items.Clear();
+        _items.AddRange(items);
+        PlaylistIndex = -1;
+        PlaylistChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
+    public void AddToPlaylist(PlaylistItem item)
+    {
+        _items.Add(item);
+        PlaylistChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
+    public void RemoveFromPlaylist(int index)
+    {
+        if (index < 0 || index >= _items.Count) return;
+        _items.RemoveAt(index);
+        if (index < PlaylistIndex) PlaylistIndex--;
+        else if (index == PlaylistIndex) PlaylistIndex = -1;   // a vetített tartalom megmarad, de nem énekrendi elem többé
+        PlaylistChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Elem mozgatása felfelé (-1) vagy lefelé (+1). Visszaadja az elem új helyét.</summary>
+    public int MoveInPlaylist(int index, int delta)
+    {
+        int target = index + delta;
+        if (index < 0 || index >= _items.Count || target < 0 || target >= _items.Count) return index;
+
+        (_items[index], _items[target]) = (_items[target], _items[index]);
+        if (PlaylistIndex == index) PlaylistIndex = target;
+        else if (PlaylistIndex == target) PlaylistIndex = index;
+
+        PlaylistChanged?.Invoke();
+        Changed?.Invoke();
+        return target;
+    }
+
+    /// <summary>Az énekrend adott elemének vetítése. Hiányzó ének/fájl esetén üzenetet küld, nem hibázik.</summary>
+    public bool PlayPlaylistItem(int index, bool startAtEnd = false)
+    {
+        if (index < 0 || index >= _items.Count) return false;
+
+        PlaylistItem item = _items[index];
+        PlaylistIndex = index;
+        string? problem = null;
+        ClearContent();
+
+        if (item.Kind == PlaylistItemKind.Hymn)
+        {
+            Hymn? hymn = Hymns.FirstOrDefault(h => h.Number == item.Number);
+            if (hymn == null)
+            {
+                problem = $"A(z) {item.Number}. ének nem található a betöltött énekfájlban.";
+            }
+            else
+            {
+                CurrentHymn = hymn;
+                VerseIndex = startAtEnd ? hymn.Verses.Count - 1 : 0;
+            }
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(item.FilePath) || !File.Exists(item.FilePath))
+            {
+                problem = "A fájl nem található: " + item.FilePath;
+            }
+            else
+            {
+                _media = item.Kind == PlaylistItemKind.Image ? ContentType.Image : ContentType.Video;
+                CurrentMediaPath = item.FilePath;
+            }
+        }
+
+        ContentVersion++;
+        Changed?.Invoke();
+        if (problem != null) Notice?.Invoke(problem);
+        return true;
+    }
+
+    public bool NextItem()
+    {
+        if (_items.Count == 0) { Notice?.Invoke("Az énekrend üres."); return false; }
+        int target = PlaylistIndex + 1;   // -1-ből az első elemre lép
+        if (target >= _items.Count) { Notice?.Invoke("Ez az énekrend utolsó eleme."); return false; }
+        return PlayPlaylistItem(target);
+    }
+
+    public bool PrevItem()
+    {
+        if (_items.Count == 0) { Notice?.Invoke("Az énekrend üres."); return false; }
+        if (PlaylistIndex < 0) { Notice?.Invoke("Az énekrend még nincs elindítva."); return false; }
+        if (PlaylistIndex == 0) { Notice?.Invoke("Ez az énekrend első eleme."); return false; }
+        return PlayPlaylistItem(PlaylistIndex - 1);
+    }
+
+    // ---------- Média, megjelenés, üzenetek ----------
+
+    public void RequestMedia(MediaCommand command) => MediaCommandRequested?.Invoke(command);
+
+    public void Report(string message) => Notice?.Invoke(message);
 
     public void SetAppearance(string fontFamily, double maxFontSize)
     {

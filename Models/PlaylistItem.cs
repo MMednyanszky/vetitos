@@ -1,6 +1,11 @@
 using System.IO;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using HymnProjector.Models;
 
-namespace HymnProjector.Models;
+namespace HymnProjector.Services;
 
 public enum PlaylistItemKind { Hymn, Image, Video }
 

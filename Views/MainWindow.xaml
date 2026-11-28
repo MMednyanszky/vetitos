@@ -4,6 +4,7 @@
         Title="Énekvetítő – kezelőablak" Width="1120" Height="900" MinWidth="920" MinHeight="760"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Style TargetType="Button">
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Margin" Value="0,0,8,0" />
@@ -198,6 +199,8 @@
                             TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
                             ValueChanged="FontSizeSlider_ValueChanged" />
                     <TextBlock x:Name="FontSizeValue" Width="40" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="Megjelenés:" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <ComboBox x:Name="ThemeBox" Width="150" SelectionChanged="ThemeBox_SelectionChanged" />
                 </WrapPanel>
             </StackPanel>
         </Expander>

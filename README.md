@@ -1,0 +1,199 @@
+# Énekvetítő
+
+Windows 10/11 alatt futó alkalmazás egyházi énekek (és képek, videók) projektorra vetítéséhez.
+Az énekek egy UTF-8 kódolású szövegfájlból töltődnek be, a vetítés fekete hátterű, fehér szövegű, teljes képernyős ablakban történik. A kezelőfelület és a vetítőablak külön van, így a kezelő a saját képernyőjén dolgozik, a közönség pedig csak a vetített tartalmat látja.
+
+## Főbb funkciók
+
+- Énekek betöltése szövegfájlból, versszakokra bontva, egyéni (beállítható) elválasztókkal
+- Külön kezelőablak és vetítőablak, kijelzőválasztással (projektor, második monitor)
+- Teljes képernyő a választott kijelzőn, Esc-re visszaállás ablakos módba
+- A szöveg automatikusan a lehető legnagyobb betűméretre igazodik, átméretezéskor is
+- Betűtípus és legnagyobb betűméret állítható
+- Előző / következő versszak gombok és billentyűk
+- Énekrend: énekek, képek és videók előre összeállított, mentett sorrendje
+- Hibás fájl esetén érthető magyar hibaüzenet, az alkalmazás nem omlik össze
+
+## Gyors használat
+
+1. Indítsd az `EnekVetito.exe` fájlt. Induláskor az utoljára használt énekfájlt tölti be, ennek hiányában a `sample\enekek.txt` mintafájlt.
+2. **Énekfájl megnyitása…** (Ctrl+O) gombbal válaszd ki a saját énekfájlodat.
+3. A **Vetítés kijelzője** listában válaszd ki a projektort, majd kattints a **Vetítés indítása** gombra.
+4. A **Teljes képernyő** gombbal (vagy az „Induláskor teljes képernyőn" jelölővel) a vetítés kitölti a kijelzőt.
+5. Válassz egy éneket a listából, és az **Előző versszak** / **Következő versszak** gombokkal léptess.
+
+Több kijelzőhöz Windowsban állítsd „Kijelzők kiterjesztése" módra (Win+P). Másolás módban a program egyetlen kijelzőt lát.
+
+## Az énekfájl formátuma
+
+Az énekfájl sima szöveg, **UTF-8** kódolással (Jegyzettömb → Mentés másként → Kódolás: UTF-8). A magyar ékezetek és más Unicode-karakterek támogatottak. A UTF-16 és a hibás UTF-8 fájlt a program visszautasítja, és ezt egyértelműen jelzi.
+
+### Elválasztók (alapértékek)
+
+| Elem | Alapérték | Jelentés |
+|---|---|---|
+| Énekelválasztó | `#` | Új ének kezdete |
+| Versszak-elválasztó | `\|` | Versszakok határa az éneken belül |
+| Sorelválasztó | `/` | Sortörés a versszakon belül |
+
+### Szabályok
+
+- Minden ének **éneksorszámmal** kezdődik: 1–4 számjegy (0–9999). A számot szóköz, vagy `.`, `:`, `)` követheti. Példa: `#12 Első sor/Második sor|Új versszak`.
+- A fájlban lévő valódi sortörések **szóközként** viselkednek, ezért a fájl szabadon tördelhető. Kivétel, ha valamelyik elválasztó `\n`-t tartalmaz (lásd lent).
+- Az üres sorokat és üres versszakokat a program kihagyja.
+- A hibás énekblokkot (hiányzó vagy túl hosszú sorszám, nincs szöveg) kihagyja és jelzi, a többi ének betöltődik. Az **Üzenetek megtekintése…** gomb mutatja a részleteket.
+- Ismétlődő sorszámnál figyelmeztetést ad, de mindkét ének megjelenik a listában.
+- Címsor nincs, csak sorszám és szöveg.
+
+### Példa
+
+```text
+#1 Isten, áldd meg a magyart/Jókedvvel, bőséggel,/Nyújts feléje védő kart,/
+Ha küzd ellenséggel;
+|
+Őseinket felhozád/Kárpát szent bércére,/Általad nyert szép hazát/Bendegúznak vére.
+
+#23 Az Úr az én pásztorom; nem szűkölködöm./Füves legelőkön héverésztet engem.
+```
+
+A teljes minta a `sample\enekek.txt` fájlban található.
+
+### Más elválasztók beállítása
+
+Nyisd le a főablak alján a **Beállítások** szakaszt, írd át a három elválasztót (sor, versszak, ének), majd kattints az **Alkalmaz és újratöltés** gombra. A program ellenőrzi az értékeket, újraolvassa a fájlt, és elmenti a beállítást. Az **Alapértelmezett** gomb visszaállítja a `/`, `|`, `#` értékeket.
+
+- Az elválasztó több karakteres is lehet (pl. `###`, `§§`).
+- Escape-jelek: `\n` (új sor), `\t` (tabulátor), `\\` (visszaper), `\u00A7` (Unicode-karakter, itt a `§`).
+- Nem lehet üres, és nem tartalmazhat számjegyet.
+- A durvább elválasztó (ének > versszak > sor) nem lehet azonos a finomabbal, és nem lehet része annak. A finomabb elválasztó lehet része a durvábbnak (pl. sor: `\n`, versszak: `\n\n`).
+
+Példa újsor-alapú formátumra (sor = `\n`, versszak = `\n\n`, ének = `###`):
+
+```text
+###12
+Első sor
+Második sor
+
+Új versszak első sora
+###13
+...
+```
+
+## Énekrend
+
+Az **Énekrend** fülön előre összeállíthatod a vetítés sorrendjét, például az előző napon.
+
+- **Ének hozzáadása:** a kiválasztott ének a „Hozzáadás az énekrendhez" gombbal, vagy sorszámok beírásával (pl. `12, 45, 100`).
+- **Kép és videó:** a **＋ Kép…** és **＋ Videó…** gombbal, egyszerre több fájl is.
+- **Sorrend:** ▲ és ▼ gombbal mozgathatod az elemeket, a **Törlés** gombbal vagy a Delete billentyűvel törölheted őket.
+- **Vetítés innen:** a gombbal vagy az elemre duplán kattintva az adott elemtől indul a vetítés.
+- **Mentés:** `.enekrend` fájlba (olvasható JSON). Az utoljára használt énekrendet a program induláskor automatikusan megnyitja.
+- **Továbblépés:** ha az „Az ének végén lépjen tovább a következő énekrendi elemre" jelölő be van kapcsolva, az utolsó versszak után a Következő versszak gomb a következő elemre lép. Visszafelé az előző ének utolsó versszakára ugrik. Az **Előző elem** / **Következő elem** gombok ettől függetlenül mindig működnek.
+- **Hiányzó elemek:** ha egy ének vagy fájl nem található, az elem mellett „⚠ hiányzik" jelzés látszik, de a program nem omlik össze.
+- **Mentetlen módosítás:** bezáráskor vagy váltáskor a program rákérdez.
+
+A képeket és videókat az énekrend fájlhoz képest **relatív útvonallal** menti, ha lehet. Ha az énekrendet és a médiafájlokat egy mappába (vagy pendrájvra) teszed, a gépek között is hordozható marad. Az énekeket **sorszám** alapján azonosítja, és az énekfájl útvonalát is eltárolja.
+
+### Üres képernyő két ének között
+
+A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920×1080), és vedd fel az énekrendbe a **＋ Kép…** gombbal, ahol üres képernyőre van szükség. Ugyanazt a képet többször is felveheted.
+
+### Képek és videók
+
+- **Kép:** a vetítőablak arányosan kifeszíti, fekete háttéren. Támogatott: JPG, PNG, BMP, GIF, TIFF. A telefonnal készült, EXIF-tájolású fotókat a program nem forgatja automatikusan, ezeket előre forgasd el.
+- **Videó:** automatikusan elindul. A kezelőablakban Lejátszás, Szünet és Elölről gomb jelenik meg. Javasolt formátum: **MP4 (H.264 kép, AAC hang)**. A lejátszás a Windows beépített kodekjeit használja; a „Windows N" kiadásokon a Media Feature Pack szükséges. A videó teljes hangerővel szól, a hangot a Windows hangerejével állítsd. A videó végén az utolsó kép marad a vetítőn, és nem lép magától tovább.
+
+## Billentyűk
+
+**Vetítőablak** (előbb kattints rá, mert a fókusz alapból a kezelőablaknál marad):
+
+| Billentyű | Művelet |
+|---|---|
+| →, ↓, PageDown, Szóköz, Enter | Következő versszak |
+| ←, ↑, PageUp, Backspace | Előző versszak |
+| Home / End | Első / utolsó versszak |
+| Esc | Kilépés a teljes képernyőből |
+
+**Kezelőablak:**
+
+| Billentyű | Művelet |
+|---|---|
+| PageDown / PageUp | Következő / előző versszak |
+| Ctrl+O | Énekfájl megnyitása |
+| Delete (az énekrend listában) | Kijelölt elem törlése |
+
+A kezelőgombok önmagukban is elegendők, a billentyűk csak kényelmi funkciók.
+
+## Fordítás
+
+### GitHub Actions (telepítés nélkül)
+
+A repóban lévő `.github/workflows/build.yml` minden pushnál lefordítja az alkalmazást. Az **Actions** fülön a lefutott build **Artifacts** részéből letölthető az `EnekVetito-portable` ZIP, benne az `EnekVetito.exe` fájllal.
+
+### Saját gépen
+
+Előfeltétel: Windows 10/11 és a .NET SDK 10 (`winget install Microsoft.DotNet.SDK.10`). Ha csak a .NET 8 SDK van meg, írd át a `.csproj`-ban a `TargetFramework` értékét `net8.0-windows`-ra.
+
+```powershell
+# fordítás és indítás
+dotnet run -c Release
+
+# önálló, telepítés nélkül futtatható exe
+dotnet publish -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+
+Az eredmény a `publish\EnekVetito.exe`. A `sample` mappát érdemes mellé másolni.
+
+## Hordozható használat
+
+Az exe önálló (a .NET futtatókörnyezet benne van), telepítés nélkül, akár pendrájvról is fut. Ha az exe mellett van egy `portable.txt` nevű fájl, a program a beállításait (`settings.json`) az exe mappájába menti, különben a `%AppData%\EnekVetito\` mappába.
+
+Az első indításnál a Windows SmartScreen figyelmeztethet, mert az exe nincs digitálisan aláírva: **További információ → Futtatás mégis**. Letöltött ZIP-nél előbb kattints jobb gombbal a ZIP-re → Tulajdonságok → **Feloldás**, és csak utána csomagold ki.
+
+## Projekt felépítése
+
+```
+EnekVetito.csproj
+app.manifest                    (monitoronkénti DPI-tudatosság)
+App.xaml / App.xaml.cs
+sample/enekek.txt               (minta énekfájl)
+Models/
+  Hymn.cs                       (ének, versszak)
+  ParseResult.cs                (feldolgozás eredménye, figyelmeztetések)
+  PlaylistItem.cs               (énekrendi elem)
+Services/
+  HymnFormatException.cs        (felhasználónak szánt hibaüzenet)
+  SeparatorSet.cs               (elválasztók, escape-ek, ellenőrzés)
+  HymnFileReader.cs             (fájlbeolvasás, szigorú UTF-8)
+  HymnParser.cs                 (szövegfeldolgozás: énekek, versszakok, sorok)
+  AppSettings.cs                (beállítások mentése)
+  DisplayService.cs             (kijelzők, ablak-elhelyezés)
+  PlaylistService.cs            (énekrend mentése, betöltése)
+  PresentationSession.cs        (közös állapot a két ablaknak)
+Controls/
+  FitTextControl.cs             (ablakhoz igazodó szövegrajzoló)
+Views/
+  MainWindow.xaml(.cs)          (kezelőablak)
+  ProjectionWindow.xaml(.cs)    (vetítőablak)
+```
+
+A két ablak ugyanazt a `PresentationSession` objektumot figyeli, ezért bármelyiken történik a váltás, a másik azonnal frissül.
+
+## Hibaelhárítás
+
+| Tünet | Teendő |
+|---|---|
+| „A fájl nem érvényes UTF-8 kódolású" | Mentsd újra a fájlt UTF-8 kódolással. |
+| „A fájlban nem található érvényes ének" | Ellenőrizd az elválasztókat a Beállításokban, és hogy minden ének sorszámmal kezdődik. |
+| Egy ének hiányzik a listából | Az **Üzenetek megtekintése…** gomb megmondja, miért maradt ki (hiányzó vagy túl hosszú sorszám, nincs szöveg). |
+| A videó nem indul | Konvertáld MP4-be (H.264 + AAC). A kezelőablak üzenetet ad a hibáról. |
+| A fénykép oldalra fordítva látszik | Forgasd el a képet képszerkesztővel, a program az EXIF-tájolást nem veszi figyelembe. |
+| A teljes képernyős vetítés eltakarja a kezelőablakot | Egy kijelzőnél Alt+Tab-bal válthatsz vissza. Két kijelzővel a vetítés a másikon fut. |
+| A kijelzőválasztás visszaáll | Ha Windowsban átrendezed a monitorokat, a mentett választás helyett az alapértelmezettet használhatja. |
+
+## Ismert korlátok
+
+- Az énekrend az énekeket sorszám alapján azonosítja. Ha az énekfájlban később átszámozod az énekeket, az énekrend más éneket fog mutatni.
+- Az énekrend nem tárolja az elválasztókat, ezek a program beállításai.
+- Ablakos állapotban a **Teljes képernyő** gomb mindig a listában kiválasztott kijelzőt használja, akkor is, ha a vetítőablakot közben kézzel máshová húztad.

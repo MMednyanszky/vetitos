@@ -16,6 +16,7 @@ public sealed class AppSettings
     public string? LastFilePath { get; set; }
     public string? ProjectionDisplay { get; set; }
     public string? LastPlaylistPath { get; set; }
+    public string Theme { get; set; } = "Dark";   // "Dark", "Light" vagy "System"
     public bool AutoAdvance { get; set; } = true;
 
     public void Normalize()
@@ -25,6 +26,7 @@ public sealed class AppSettings
         if (string.IsNullOrEmpty(SongSeparator)) SongSeparator = SeparatorSet.Default.Song;
         if (string.IsNullOrWhiteSpace(FontFamilyName)) FontFamilyName = "Segoe UI";
         MaxFontSize = Math.Clamp(MaxFontSize, PresentationSession.MinFontSizeLimit, PresentationSession.MaxFontSizeLimit);
+        if (Theme is not ("Dark" or "Light" or "System")) Theme = "Dark";
     }
 }
 

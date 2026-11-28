@@ -1,4 +1,5 @@
 using System.Windows;
+using HymnProjector.Services;
 
 namespace HymnProjector;
 
@@ -13,5 +14,11 @@ public partial class App : Application
                 "Énekvetítő", MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
         };
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        ThemeService.Apply(SettingsService.Load().Theme);   // a főablak létrehozása előtt
+        base.OnStartup(e);
     }
 }

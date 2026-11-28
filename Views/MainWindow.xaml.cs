@@ -28,8 +28,9 @@ public partial class MainWindow : Window
     private Hymn? _verseListOwner;
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
-    private static readonly Brush BoundaryBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
-
+    private Brush _boundaryBrush = Brushes.DarkOrange;
+    private static readonly string[] ThemeKeys = { "Dark", "Light", "System" };
+    
     public MainWindow()
     {
         InitializeComponent();
@@ -47,6 +48,10 @@ public partial class MainWindow : Window
         FontSizeValue.Text = $"{_settings.MaxFontSize:0}";
         StartFullScreenCheck.IsChecked = _settings.StartFullScreen;
         AutoAdvanceCheck.IsChecked = _settings.AutoAdvance;
+        ThemeBox.ItemsSource = new[] { "Sötét", "Világos", "Rendszer szerinti" };
+        int themeIndex = Array.IndexOf(ThemeKeys, _settings.Theme);
+        ThemeBox.SelectedIndex = themeIndex < 0 ? 0 : themeIndex;
+        ApplyThemeColors();
 
         _session.SetAppearance(FontBox.SelectedItem as string ?? "Segoe UI", _settings.MaxFontSize);
         _session.SetAutoAdvance(_settings.AutoAdvance);
@@ -196,6 +201,25 @@ public partial class MainWindow : Window
 
     // ---------- Megjelenés ----------
 
+    private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress || ThemeBox.SelectedIndex < 0) return;
+        _settings.Theme = ThemeKeys[ThemeBox.SelectedIndex];
+        ThemeService.Apply(_settings.Theme);
+        ApplyThemeColors();
+        SettingsService.Save(_settings);
+    }
+
+    /// <summary>A kódból színezett feliratok színe a témához igazodik (sötéten világosabb árnyalatok).</summary>
+    private void ApplyThemeColors()
+    {
+        bool dark = ThemeService.IsDark(_settings.Theme);
+        _boundaryBrush = new SolidColorBrush(dark ? Color.FromRgb(0xFB, 0xBF, 0x24) : Color.FromRgb(0xB4, 0x53, 0x09));
+        PositionText.Foreground = _boundaryBrush;
+        NoticeText.Foreground = new SolidColorBrush(dark ? Color.FromRgb(0xFF, 0x8A, 0x80) : Color.FromRgb(0xB2, 0x22, 0x22));
+        PlaylistStatus.Foreground = new SolidColorBrush(dark ? Color.FromRgb(0xB0, 0xB0, 0xB0) : Color.FromRgb(0x55, 0x55, 0x55));
+    }
+
     private void FontBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppress || FontBox.SelectedItem is not string name) return;
@@ -291,7 +315,7 @@ public partial class MainWindow : Window
         NoticeText.Text = "";
         StatusLabel.Text = _session.StatusText;
         PositionText.Text = _session.PositionText;
-        PositionText.Foreground = BoundaryBrush;
+        PositionText.Foreground = _boundaryBrush;
         PlaylistStatus.Text = _session.PlaylistStatusText;
         MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
 

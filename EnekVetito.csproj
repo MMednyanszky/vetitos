@@ -9,6 +9,7 @@
     <RootNamespace>HymnProjector</RootNamespace>
     <AssemblyName>EnekVetito</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

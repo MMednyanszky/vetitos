@@ -16,6 +16,8 @@ public sealed class AppSettings
     public string? LastFilePath { get; set; }
     public string? ProjectionDisplay { get; set; }
     public string? LastPlaylistPath { get; set; }
+    public string TextColor { get; set; } = "#FFFFFF";
+    public string BackgroundColor { get; set; } = "#000000";
     public string Theme { get; set; } = "Dark";   // "Dark", "Light" vagy "System"
     public bool AutoAdvance { get; set; } = true;
 
@@ -27,6 +29,8 @@ public sealed class AppSettings
         if (string.IsNullOrWhiteSpace(FontFamilyName)) FontFamilyName = "Segoe UI";
         MaxFontSize = Math.Clamp(MaxFontSize, PresentationSession.MinFontSizeLimit, PresentationSession.MaxFontSizeLimit);
         if (Theme is not ("Dark" or "Light" or "System")) Theme = "Dark";
+        if (!ColorHelper.TryParse(TextColor, out _)) TextColor = "#FFFFFF";
+        if (!ColorHelper.TryParse(BackgroundColor, out _)) BackgroundColor = "#000000";
     }
 }
 

@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace HymnProjector.Controls;
 
 /// <summary>
-/// Fekete hátterű vezérlő, amely a szöveget fehéren, középre igazítva rajzolja ki.
+/// Vezérlő, amely a szöveget a megadott színnel, középre igazítva rajzolja ki a megadott háttéren.
 /// A betűméretet bináris kereséssel úgy választja meg, hogy a teljes szöveg kiférjen
 /// (a legnagyobb méret MaxFontSize), és egyetlen szó se törjön ketté.
 /// Átméretezéskor automatikusan újraszámol.
@@ -26,9 +26,19 @@ public sealed class FitTextControl : FrameworkElement
         nameof(MaxFontSize), typeof(double), typeof(FitTextControl),
         new FrameworkPropertyMetadata(160.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty TextColorProperty = DependencyProperty.Register(
+        nameof(TextColor), typeof(Color), typeof(FitTextControl),
+        new FrameworkPropertyMetadata(Colors.White, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty BackgroundColorProperty = DependencyProperty.Register(
+        nameof(BackgroundColor), typeof(Color), typeof(FitTextControl),
+        new FrameworkPropertyMetadata(Colors.Black, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
     public string FontFamilyName { get => (string)GetValue(FontFamilyNameProperty); set => SetValue(FontFamilyNameProperty, value); }
     public double MaxFontSize { get => (double)GetValue(MaxFontSizeProperty); set => SetValue(MaxFontSizeProperty, value); }
+    public Color TextColor { get => (Color)GetValue(TextColorProperty); set => SetValue(TextColorProperty, value); }
+    public Color BackgroundColor { get => (Color)GetValue(BackgroundColorProperty); set => SetValue(BackgroundColorProperty, value); }
 
     public FitTextControl()
     {
@@ -44,7 +54,10 @@ public sealed class FitTextControl : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
-        dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
+
+        var background = new SolidColorBrush(BackgroundColor);
+        background.Freeze();
+        dc.DrawRectangle(background, null, new Rect(0, 0, w, h));
 
         string text = (Text ?? "").Trim();
         if (text.Length == 0) return;
@@ -57,8 +70,11 @@ public sealed class FitTextControl : FrameworkElement
         var typeface = new Typeface(new FontFamily(family), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
+        var foreground = new SolidColorBrush(TextColor);
+        foreground.Freeze();
+
         double size = FindBestSize(text, typeface, dpi, availW, availH);
-        FormattedText ft = Create(text, typeface, size, dpi, availW);
+        FormattedText ft = Create(text, typeface, size, dpi, availW, foreground);
 
         double y = pad + Math.Max(0, (availH - ft.Height) / 2);
         dc.DrawText(ft, new Point(pad, y));
@@ -70,11 +86,13 @@ public sealed class FitTextControl : FrameworkElement
         string[] longWords = text.Split(new[] { ' ', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)
                                  .Distinct().OrderByDescending(s => s.Length).Take(3).ToArray();
 
+        Brush measureBrush = Brushes.White;   // a méréshez a szín közömbös
+
         bool Fits(double size)
         {
-            if (Create(text, typeface, size, dpi, availW).Height > availH) return false;
+            if (Create(text, typeface, size, dpi, availW, measureBrush).Height > availH) return false;
             foreach (string word in longWords)
-                if (Create(word, typeface, size, dpi, 100000).Width > availW) return false;
+                if (Create(word, typeface, size, dpi, 100000, measureBrush).Width > availW) return false;
             return true;
         }
 
@@ -91,9 +109,9 @@ public sealed class FitTextControl : FrameworkElement
         return lo;
     }
 
-    private static FormattedText Create(string text, Typeface typeface, double size, double dpi, double maxWidth)
+    private static FormattedText Create(string text, Typeface typeface, double size, double dpi, double maxWidth, Brush brush)
         => new(text, CultureInfo.GetCultureInfo("hu-HU"), FlowDirection.LeftToRight,
-               typeface, size, Brushes.White, dpi)
+               typeface, size, brush, dpi)
         {
             TextAlignment = TextAlignment.Center,
             MaxTextWidth = maxWidth

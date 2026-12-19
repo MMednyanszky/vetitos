@@ -143,6 +143,7 @@
                 <GroupBox Header="Versszakok (kattintással a vetítés is vált)">
                     <ListBox x:Name="VerseList" HorizontalContentAlignment="Stretch"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="False"
                              SelectionChanged="VerseList_SelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -176,7 +177,7 @@
         </GroupBox>
 
         <!-- Beállítások -->
-        <Expander Grid.Row="3" Header="Beállítások (elválasztók, betűtípus, betűméret)" Margin="0,10,0,0">
+        <Expander Grid.Row="3" Header="Beállítások (elválasztók, betűtípus, betűméret, színek, megjelenés)" Margin="0,10,0,0">
             <StackPanel Margin="8">
                 <WrapPanel Margin="0,0,0,4">
                     <TextBlock Text="Sorok elválasztója:" VerticalAlignment="Center" Margin="0,0,4,0" />
@@ -190,6 +191,7 @@
                 </WrapPanel>
                 <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,8"
                            Text="Escape-jelek az elválasztókban: \n (új sor), \t (tabulátor), \\ (visszaper), \u00A7 (Unicode-karakter, itt a § jel)." />
+
                 <WrapPanel>
                     <TextBlock Text="Betűtípus:" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <ComboBox x:Name="FontBox" Width="220" Margin="0,0,14,0" SelectionChanged="FontBox_SelectionChanged" />
@@ -200,6 +202,26 @@
                     <TextBlock x:Name="FontSizeValue" Width="40" Margin="6,0,0,0" VerticalAlignment="Center" />
                     <TextBlock Text="Megjelenés:" VerticalAlignment="Center" Margin="14,0,4,0" />
                     <ComboBox x:Name="ThemeBox" Width="150" SelectionChanged="ThemeBox_SelectionChanged" />
+                </WrapPanel>
+
+                <WrapPanel Margin="0,8,0,0">
+                    <TextBlock Text="Szövegszín:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="TextColorBox" Width="130" DisplayMemberPath="Name"
+                              SelectionChanged="TextColorBox_SelectionChanged" />
+                    <TextBox x:Name="TextColorHex" Width="76" Margin="6,0,0,0" MaxLength="7"
+                             TextChanged="TextColorHex_TextChanged" LostFocus="TextColorHex_LostFocus" />
+                    <Border x:Name="TextSwatch" Width="22" Height="22" Margin="6,0,18,0"
+                            BorderBrush="Gray" BorderThickness="1" />
+
+                    <TextBlock Text="Háttérszín:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="BackgroundColorBox" Width="130" DisplayMemberPath="Name"
+                              SelectionChanged="BackgroundColorBox_SelectionChanged" />
+                    <TextBox x:Name="BackgroundColorHex" Width="76" Margin="6,0,0,0" MaxLength="7"
+                             TextChanged="BackgroundColorHex_TextChanged" LostFocus="BackgroundColorHex_LostFocus" />
+                    <Border x:Name="BackgroundSwatch" Width="22" Height="22" Margin="6,0,18,0"
+                            BorderBrush="Gray" BorderThickness="1" />
+
+                    <Button Content="Alapszínek" Click="ResetColors_Click" />
                 </WrapPanel>
             </StackPanel>
         </Expander>

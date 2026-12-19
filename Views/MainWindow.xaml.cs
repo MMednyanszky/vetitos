@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using HymnProjector.Models;
 using HymnProjector.Services;
 using Microsoft.Win32;
@@ -14,6 +15,25 @@ public partial class MainWindow : Window
 {
     public sealed record VerseItem(int Index, string Label, string Text);
     public sealed record PlaylistEntry(int Index, string Label);
+    public sealed record ColorPreset(string Name, string Hex);
+
+    // Az utolsó elem az „Egyéni” (üres Hex): a hexkód mezőbe írt érték.
+    private static readonly ColorPreset[] ColorPresets =
+    {
+        new("Fehér", "#FFFFFF"),
+        new("Sárga", "#FFE600"),
+        new("Világoszöld", "#90EE90"),
+        new("Világoskék", "#87CEFA"),
+        new("Narancs", "#FFA500"),
+        new("Fekete", "#000000"),
+        new("Sötétkék", "#0B1F3A"),
+        new("Sötétzöld", "#0B3D1E"),
+        new("Bordó", "#4A0E1B"),
+        new("Egyéni", "")
+    };
+
+    private const string ContrastWarning =
+        "Figyelem: a szöveg és a háttér színe túl közel van egymáshoz, a vetítés nehezen olvasható lehet.";
 
     private readonly PresentationSession _session = new();
     private readonly AppSettings _settings = SettingsService.Load();
@@ -55,6 +75,7 @@ public partial class MainWindow : Window
 
         _session.SetAppearance(FontBox.SelectedItem as string ?? "Segoe UI", _settings.MaxFontSize);
         _session.SetAutoAdvance(_settings.AutoAdvance);
+        InitColorControls();
         _session.Changed += RefreshFromSession;
         _session.PlaylistChanged += RecheckMissing;
         _session.Notice += msg => NoticeText.Text = msg;
@@ -198,7 +219,139 @@ public partial class MainWindow : Window
         VerseSepBox.Text = SeparatorSet.Default.Verse;
         SongSepBox.Text = SeparatorSet.Default.Song;
     }
+    
+    // ---------- Színek ----------
 
+    private void InitColorControls()
+    {
+        TextColorBox.ItemsSource = ColorPresets;
+        BackgroundColorBox.ItemsSource = ColorPresets;
+        SetColorUi(isText: true, _settings.TextColor, updateHex: true);
+        SetColorUi(isText: false, _settings.BackgroundColor, updateHex: true);
+
+        if (ColorHelper.TryParse(_settings.TextColor, out Color t) &&
+            ColorHelper.TryParse(_settings.BackgroundColor, out Color b))
+            _session.SetColors(t, b);
+    }
+
+    private void SetColorUi(bool isText, string hex, bool updateHex)
+    {
+        bool previous = _suppress;
+        _suppress = true;
+        try
+        {
+            ComboBox box = isText ? TextColorBox : BackgroundColorBox;
+            TextBox hexBox = isText ? TextColorHex : BackgroundColorHex;
+            Border swatch = isText ? TextSwatch : BackgroundSwatch;
+
+            if (updateHex) hexBox.Text = hex;
+            box.SelectedItem = ColorPresets.FirstOrDefault(p => string.Equals(p.Hex, hex, StringComparison.OrdinalIgnoreCase))
+                               ?? ColorPresets[^1];
+            if (ColorHelper.TryParse(hex, out Color c)) swatch.Background = new SolidColorBrush(c);
+        }
+        finally { _suppress = previous; }
+    }
+
+    private void CommitColor(bool isText, string hex, bool updateHex = true)
+    {
+        if (!ColorHelper.TryParse(hex, out Color c)) return;
+        string normalized = ColorHelper.ToHex(c);
+
+        if (isText) _settings.TextColor = normalized; else _settings.BackgroundColor = normalized;
+        SetColorUi(isText, normalized, updateHex);
+        PushColors();
+    }
+
+    private void PushColors()
+    {
+        if (!ColorHelper.TryParse(_settings.TextColor, out Color text) ||
+            !ColorHelper.TryParse(_settings.BackgroundColor, out Color bg)) return;
+
+        _session.SetColors(text, bg);
+
+        if (ColorHelper.ContrastRatio(text, bg) < 3.0) NoticeText.Text = ContrastWarning;
+        else if (NoticeText.Text == ContrastWarning) NoticeText.Text = "";
+    }
+
+    private void OnPresetChanged(bool isText)
+    {
+        if (_suppress) return;
+        ComboBox box = isText ? TextColorBox : BackgroundColorBox;
+        if (box.SelectedItem is ColorPreset p && p.Hex.Length > 0) CommitColor(isText, p.Hex);
+    }
+
+    private void OnHexChanged(bool isText)
+    {
+        if (_suppress) return;
+        TextBox hexBox = isText ? TextColorHex : BackgroundColorHex;
+        CommitColor(isText, hexBox.Text, updateHex: false);   // csak érvényes hexkódnál hat; gépelés közben nem írjuk át a mezőt
+    }
+
+    private void OnHexLostFocus(bool isText)
+    {
+        // Érvénytelen bevitel esetén visszaáll az utolsó érvényes értékre.
+        SetColorUi(isText, isText ? _settings.TextColor : _settings.BackgroundColor, updateHex: true);
+    }
+
+    private void TextColorBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnPresetChanged(true);
+    private void BackgroundColorBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnPresetChanged(false);
+    private void TextColorHex_TextChanged(object sender, TextChangedEventArgs e) => OnHexChanged(true);
+    private void BackgroundColorHex_TextChanged(object sender, TextChangedEventArgs e) => OnHexChanged(false);
+    private void TextColorHex_LostFocus(object sender, RoutedEventArgs e) => OnHexLostFocus(true);
+    private void BackgroundColorHex_LostFocus(object sender, RoutedEventArgs e) => OnHexLostFocus(false);
+
+    private void ResetColors_Click(object sender, RoutedEventArgs e)
+    {
+        CommitColor(true, "#FFFFFF");
+        CommitColor(false, "#000000");
+    }
+
+    // ---------- Versszaklista követése ----------
+
+    /// <summary>Az aktuális versszakot a versszaklista közepére görgeti.</summary>
+    private void ScrollVerseIntoView()
+    {
+        if (_session.CurrentHymn == null) return;
+
+        // A lista frissítése (új ének esetén ItemsSource csere) után fut le, amikor az elemek már léteznek.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            int index = _session.VerseIndex;
+            if (_session.CurrentHymn == null || index < 0 || index >= VerseList.Items.Count) return;
+
+            try
+            {
+                VerseList.UpdateLayout();
+                ScrollViewer? sv = FindScrollViewer(VerseList);
+                if (sv == null ||
+                    VerseList.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement item)
+                {
+                    VerseList.ScrollIntoView(VerseList.Items[index]);
+                    return;
+                }
+
+                Point p = item.TransformToAncestor(sv).Transform(new Point(0, 0));
+                double target = sv.VerticalOffset + p.Y - Math.Max(0, (sv.ViewportHeight - item.ActualHeight) / 2);
+                sv.ScrollToVerticalOffset(Math.Max(0, target));
+            }
+            catch
+            {
+                try { VerseList.ScrollIntoView(VerseList.Items[index]); } catch { /* nem kritikus */ }
+            }
+        }));
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ScrollViewer sv) return sv;
+            ScrollViewer? found = FindScrollViewer(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
     // ---------- Megjelenés ----------
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -311,6 +464,8 @@ public partial class MainWindow : Window
         {
             _suppress = previous;
         }
+
+        ScrollVerseIntoView();
 
         NoticeText.Text = "";
         StatusLabel.Text = _session.StatusText;

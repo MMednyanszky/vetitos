@@ -1,5 +1,6 @@
 using System.IO;
 using HymnProjector.Models;
+using System.Windows.Media;
 
 namespace HymnProjector.Services;
 
@@ -41,6 +42,8 @@ public sealed class PresentationSession
 
     public string FontFamilyName { get; private set; } = "Segoe UI";
     public double MaxFontSize { get; private set; } = 160;
+    public Color TextColor { get; private set; } = Colors.White;
+    public Color BackgroundColor { get; private set; } = Colors.Black;
 
     public ContentType CurrentContent => CurrentHymn != null ? ContentType.Verse : _media;
 
@@ -318,6 +321,12 @@ public sealed class PresentationSession
     {
         FontFamilyName = string.IsNullOrWhiteSpace(fontFamily) ? "Segoe UI" : fontFamily;
         MaxFontSize = Math.Clamp(maxFontSize, MinFontSizeLimit, MaxFontSizeLimit);
+        AppearanceChanged?.Invoke();
+    }
+    public void SetColors(Color text, Color background)
+    {
+        TextColor = text;
+        BackgroundColor = background;
         AppearanceChanged?.Invoke();
     }
 }

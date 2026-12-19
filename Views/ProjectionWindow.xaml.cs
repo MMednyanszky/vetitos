@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using HymnProjector.Services;
 
@@ -45,7 +46,14 @@ public partial class ProjectionWindow : Window
     {
         TextView.FontFamilyName = _session.FontFamilyName;
         TextView.MaxFontSize = _session.MaxFontSize;
+        TextView.TextColor = _session.TextColor;
+        TextView.BackgroundColor = _session.BackgroundColor;
 
+        var backgroundBrush = new SolidColorBrush(_session.BackgroundColor);
+        backgroundBrush.Freeze();
+        Background = backgroundBrush;
+        Root.Background = backgroundBrush;
+        
         ContentType type = _session.CurrentContent;
         bool isMedia = type is ContentType.Image or ContentType.Video;
 

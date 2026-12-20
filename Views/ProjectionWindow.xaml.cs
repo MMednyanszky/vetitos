@@ -95,7 +95,7 @@ public partial class ProjectionWindow : Window
         }
         catch (Exception ex)
         {
-            _session.Report("A tartalom nem jeleníthető meg: " + ex.Message);
+            _session.Report(I18n.F("ContentCannotShow", ex.Message));
         }
     }
 
@@ -140,8 +140,7 @@ public partial class ProjectionWindow : Window
     }
 
     private void Video_Failed(object sender, ExceptionRoutedEventArgs e)
-        => _session.Report("A videó nem játszható le: " + e.ErrorException?.Message +
-                           " (Javasolt formátum: MP4, H.264 képpel és AAC hanggal.)");
+        => _session.Report(I18n.F("VideoCannotPlay", e.ErrorException?.Message));
 
     // ---------- Kijelző és teljes képernyő ----------
 

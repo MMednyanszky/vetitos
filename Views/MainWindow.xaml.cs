@@ -20,20 +20,19 @@ public partial class MainWindow : Window
     // Az utolsó elem az „Egyéni” (üres Hex): a hexkód mezőbe írt érték.
     private static readonly ColorPreset[] ColorPresets =
     {
-        new("Fehér", "#FFFFFF"),
-        new("Sárga", "#FFE600"),
-        new("Világoszöld", "#90EE90"),
-        new("Világoskék", "#87CEFA"),
-        new("Narancs", "#FFA500"),
-        new("Fekete", "#000000"),
-        new("Sötétkék", "#0B1F3A"),
-        new("Sötétzöld", "#0B3D1E"),
-        new("Bordó", "#4A0E1B"),
-        new("Egyéni", "")
+        new(I18n.T("ColorWhite"), "#FFFFFF"),
+        new(I18n.T("ColorYellow"), "#FFE600"),
+        new(I18n.T("ColorLightGreen"), "#90EE90"),
+        new(I18n.T("ColorLightBlue"), "#87CEFA"),
+        new(I18n.T("ColorOrange"), "#FFA500"),
+        new(I18n.T("ColorBlack"), "#000000"),
+        new(I18n.T("ColorDarkBlue"), "#0B1F3A"),
+        new(I18n.T("ColorDarkGreen"), "#0B3D1E"),
+        new(I18n.T("ColorBurgundy"), "#4A0E1B"),
+        new(I18n.T("ColorCustom"), "")
     };
 
-    private const string ContrastWarning =
-        "Figyelem: a szöveg és a háttér színe túl közel van egymáshoz, a vetítés nehezen olvasható lehet.";
+    private static string ContrastWarning => I18n.T("ContrastWarning");
 
     private readonly PresentationSession _session = new();
     private readonly AppSettings _settings = SettingsService.Load();
@@ -68,7 +67,10 @@ public partial class MainWindow : Window
         FontSizeValue.Text = $"{_settings.MaxFontSize:0}";
         StartFullScreenCheck.IsChecked = _settings.StartFullScreen;
         AutoAdvanceCheck.IsChecked = _settings.AutoAdvance;
-        ThemeBox.ItemsSource = new[] { "Sötét", "Világos", "Rendszer szerinti" };
+        ThemeBox.ItemsSource = new[] { I18n.T("ThemeDark"), I18n.T("ThemeLight"), I18n.T("ThemeSystem") };
+        LanguageBox.ItemsSource = I18n.AvailableLanguages();
+        LanguageBox.SelectedValue = _settings.Language;
+        if (LanguageBox.SelectedIndex < 0) LanguageBox.SelectedIndex = 0;   // Automatic
         int themeIndex = Array.IndexOf(ThemeKeys, _settings.Theme);
         ThemeBox.SelectedIndex = themeIndex < 0 ? 0 : themeIndex;
         ApplyThemeColors();
@@ -101,7 +103,7 @@ public partial class MainWindow : Window
     {
         string? path = _settings.LastFilePath;
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            path = Path.Combine(AppContext.BaseDirectory, "sample", "enekek.txt");
+            path = Path.Combine(AppContext.BaseDirectory, "sample", I18n.Code == "hu" ? "enekek.txt" : "hymns_en.txt");
         if (File.Exists(path)) LoadFile(path, interactive: false);
     }
 
@@ -111,8 +113,8 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "Énekfájl kiválasztása",
-            Filter = "Szövegfájlok (*.txt)|*.txt|Minden fájl (*.*)|*.*",
+            Title = I18n.T("DlgOpenHymn"),
+            Filter = I18n.T("FilterText"),
             CheckFileExists = true
         };
         string? dir = string.IsNullOrEmpty(_settings.LastFilePath) ? null : Path.GetDirectoryName(_settings.LastFilePath);
@@ -152,12 +154,11 @@ public partial class MainWindow : Window
 
             int errors = _issues.Count(i => i.Severity == IssueSeverity.Error);
             int warnings = _issues.Count - errors;
-            MessageText.Text = $"{result.Hymns.Count} ének betöltve. Kihagyott hibás blokk: {errors}, figyelmeztetés: {warnings}.";
+            MessageText.Text = I18n.F("Loaded", result.Hymns.Count, errors, warnings);
             IssuesButton.Visibility = _issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (result.Hymns.Count == 0)
-                ShowProblem("A fájlban nem található érvényes ének. Ellenőrizze az elválasztókat a Beállításokban, " +
-                            "és azt, hogy minden ének sorszámmal kezdődik.", interactive);
+                ShowProblem(I18n.T("NoValidHymn"), interactive);
         }
         catch (HymnFormatException ex)
         {
@@ -165,7 +166,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowProblem("Váratlan hiba a fájl feldolgozásakor: " + ex.Message, interactive);
+            ShowProblem(I18n.F("UnexpectedFileError", ex.Message), interactive);
         }
     }
 
@@ -173,7 +174,7 @@ public partial class MainWindow : Window
     {
         MessageText.Text = message;
         if (interactive)
-            MessageBox.Show(this, message, "Énekvetítő", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, message, I18n.T("AppName"), MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void Issues_Click(object sender, RoutedEventArgs e)
@@ -181,8 +182,8 @@ public partial class MainWindow : Window
         const int max = 25;
         var lines = _issues.Take(max).Select(i => (i.Severity == IssueSeverity.Error ? "✖ " : "⚠ ") + i.Message);
         string msg = string.Join(Environment.NewLine + Environment.NewLine, lines);
-        if (_issues.Count > max) msg += $"{Environment.NewLine}{Environment.NewLine}…és még {_issues.Count - max} további üzenet.";
-        MessageBox.Show(this, msg, "Feldolgozási üzenetek", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (_issues.Count > max) msg += Environment.NewLine + Environment.NewLine + I18n.F("MoreMessages", _issues.Count - max);
+        MessageBox.Show(this, msg, I18n.T("ProcessingMessages"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ---------- Elválasztók ----------
@@ -209,7 +210,7 @@ public partial class MainWindow : Window
             _settings.VerseSeparator = VerseSepBox.Text;
             _settings.SongSeparator = SongSepBox.Text;
             SettingsService.Save(_settings);
-            MessageText.Text = "Az elválasztók elmentve. Töltsön be egy énekfájlt.";
+            MessageText.Text = I18n.T("SeparatorsSaved");
         }
     }
 
@@ -354,6 +355,14 @@ public partial class MainWindow : Window
     }
     // ---------- Megjelenés ----------
 
+    private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress || LanguageBox.SelectedValue is not string code || code == _settings.Language) return;
+        _settings.Language = code;
+        SettingsService.Save(_settings);
+        MessageBox.Show(this, I18n.T("LanguageRestart"), I18n.T("AppName"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppress || ThemeBox.SelectedIndex < 0) return;
@@ -427,11 +436,11 @@ public partial class MainWindow : Window
     {
         if (!int.TryParse(GotoBox.Text, out int n))
         {
-            NoticeText.Text = "Adjon meg egy számot (0–9999).";
+            NoticeText.Text = I18n.T("EnterNumber");
             return;
         }
         Hymn? h = _session.Hymns.FirstOrDefault(x => x.Number == n);
-        if (h == null) NoticeText.Text = $"Nincs {n}. sorszámú ének a betöltött fájlban.";
+        if (h == null) NoticeText.Text = I18n.F("NoHymnNumber", n);
         else _session.SelectHymn(h);
     }
 
@@ -454,7 +463,7 @@ public partial class MainWindow : Window
             {
                 _verseListOwner = current;
                 VerseList.ItemsSource = current?.Verses
-                    .Select((v, i) => new VerseItem(i, $"{i + 1}. versszak", v.Text)).ToList();
+                    .Select((v, i) => new VerseItem(i, I18n.F("VerseN", i + 1), v.Text)).ToList();
             }
             VerseList.SelectedIndex = current == null ? -1 : _session.VerseIndex;
 
@@ -502,7 +511,7 @@ public partial class MainWindow : Window
         int playing = _session.PlaylistIndex;
 
         var entries = _session.PlaylistItems.Select((it, i) => new PlaylistEntry(i,
-            $"{(i == playing ? "▶" : "   ")} {i + 1}. {it.Describe()}{(_missing.Contains(it) ? "    ⚠ hiányzik" : "")}")).ToList();
+            $"{(i == playing ? "▶" : "   ")} {i + 1}. {it.Describe()}{(_missing.Contains(it) ? "    ⚠ " + I18n.T("MissingText") : "")}")).ToList();
 
         PlaylistList.ItemsSource = entries;
         if (selected >= 0 && selected < entries.Count) PlaylistList.SelectedIndex = selected;
@@ -517,7 +526,7 @@ public partial class MainWindow : Window
 
     private void UpdatePlaylistHeader()
     {
-        string name = _playlistPath == null ? "(új énekrend, nincs elmentve)" : Path.GetFileNameWithoutExtension(_playlistPath);
+        string name = _playlistPath == null ? I18n.T("NewPlaylistLabel") : Path.GetFileNameWithoutExtension(_playlistPath);
         PlaylistNameText.Text = name + (_playlistDirty ? "  *" : "");
     }
 
@@ -533,7 +542,7 @@ public partial class MainWindow : Window
     {
         if (HymnList.SelectedItem is not Hymn h)
         {
-            NoticeText.Text = "Előbb válasszon ki egy éneket a listából.";
+            NoticeText.Text = I18n.T("SelectHymnFirst");
             return;
         }
         _session.AddToPlaylist(PlaylistItem.ForHymn(h.Number));
@@ -551,7 +560,7 @@ public partial class MainWindow : Window
         string[] tokens = NumbersBox.Text.Split(new[] { ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0)
         {
-            NoticeText.Text = "Írjon be egy vagy több sorszámot, vesszővel elválasztva (pl. 12, 45, 100).";
+            NoticeText.Text = I18n.T("EnterNumbers");
             return;
         }
 
@@ -575,8 +584,8 @@ public partial class MainWindow : Window
         }
         NumbersBox.Text = string.Join(", ", rejected);
         NoticeText.Text = rejected.Count == 0
-            ? $"{added} ének hozzáadva az énekrendhez."
-            : $"{added} ének hozzáadva. Nem található vagy érvénytelen sorszám: {string.Join(", ", rejected)}.";
+            ? I18n.F("AddedN", added)
+            : I18n.F("AddedRejected", added, string.Join(", ", rejected));
     }
 
     private void AddImage_Click(object sender, RoutedEventArgs e) => AddMedia(PlaylistItemKind.Image);
@@ -587,10 +596,10 @@ public partial class MainWindow : Window
         bool image = kind == PlaylistItemKind.Image;
         var dlg = new OpenFileDialog
         {
-            Title = image ? "Képek kiválasztása" : "Videók kiválasztása",
+            Title = image ? I18n.T("PickImages") : I18n.T("PickVideos"),
             Filter = image
-                ? "Képek (*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff)|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|Minden fájl (*.*)|*.*"
-                : "Videók (*.mp4;*.m4v;*.wmv;*.avi;*.mov)|*.mp4;*.m4v;*.wmv;*.avi;*.mov|Minden fájl (*.*)|*.*",
+                ? I18n.T("FilterImages")
+                : I18n.T("FilterVideos"),
             Multiselect = true,
             CheckFileExists = true
         };
@@ -611,7 +620,7 @@ public partial class MainWindow : Window
     private void MoveSelected(int delta)
     {
         int i = PlaylistList.SelectedIndex;
-        if (i < 0) { NoticeText.Text = "Előbb jelöljön ki egy elemet az énekrendben."; return; }
+        if (i < 0) { NoticeText.Text = I18n.T("SelectItemFirst"); return; }
         int target = i + delta;
         if (target < 0 || target >= _session.PlaylistItems.Count) return;
 
@@ -625,7 +634,7 @@ public partial class MainWindow : Window
     private void RemoveSelected()
     {
         int i = PlaylistList.SelectedIndex;
-        if (i < 0) { NoticeText.Text = "Előbb jelöljön ki egy elemet az énekrendben."; return; }
+        if (i < 0) { NoticeText.Text = I18n.T("SelectItemFirst"); return; }
 
         _session.RemoveFromPlaylist(i);
         MarkDirty();
@@ -636,7 +645,7 @@ public partial class MainWindow : Window
     private void PlayItem_Click(object sender, RoutedEventArgs e)
     {
         int i = PlaylistList.SelectedIndex;
-        if (i < 0) { NoticeText.Text = "Előbb jelöljön ki egy elemet az énekrendben."; return; }
+        if (i < 0) { NoticeText.Text = I18n.T("SelectItemFirst"); return; }
         _session.PlayPlaylistItem(i);
     }
 
@@ -674,8 +683,8 @@ public partial class MainWindow : Window
 
         var dlg = new OpenFileDialog
         {
-            Title = "Énekrend megnyitása",
-            Filter = "Énekrend (*.enekrend)|*.enekrend|Minden fájl (*.*)|*.*",
+            Title = I18n.T("DlgOpenPlaylist"),
+            Filter = I18n.T("FilterPlaylist"),
             CheckFileExists = true
         };
         string? dir = _playlistPath != null ? Path.GetDirectoryName(_playlistPath) : null;
@@ -701,8 +710,7 @@ public partial class MainWindow : Window
             {
                 if (!File.Exists(pl.HymnFile))
                 {
-                    pl.Warnings.Add("Az énekrendhez mentett énekfájl nem található: " + pl.HymnFile +
-                                    ". A jelenleg betöltött énekfájlt használjuk.");
+                    pl.Warnings.Add(I18n.F("HymnFileMissingWarn", pl.HymnFile));
                 }
                 else if (_currentPath == null ||
                          !string.Equals(Path.GetFullPath(pl.HymnFile), Path.GetFullPath(_currentPath),
@@ -719,13 +727,13 @@ public partial class MainWindow : Window
             SettingsService.Save(_settings);
             UpdatePlaylistHeader();
 
-            string msg = $"Énekrend betöltve: {pl.Items.Count} elem.";
-            if (_missing.Count > 0) msg += $" ⚠ {_missing.Count} elem hiányzik (ének vagy fájl).";
-            if (pl.Warnings.Count > 0) msg += $" Figyelmeztetés: {pl.Warnings.Count}.";
+            string msg = I18n.F("PlaylistLoaded", pl.Items.Count);
+            if (_missing.Count > 0) msg += I18n.F("PlaylistMissing", _missing.Count);
+            if (pl.Warnings.Count > 0) msg += I18n.F("PlaylistWarnings", pl.Warnings.Count);
             MessageText.Text = msg;
 
             if (pl.Warnings.Count > 0 && interactive)
-                MessageBox.Show(this, string.Join(Environment.NewLine, pl.Warnings), "Énekrend betöltése",
+                MessageBox.Show(this, string.Join(Environment.NewLine, pl.Warnings), I18n.T("PlaylistLoadTitle"),
                                 MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (HymnFormatException ex)
@@ -734,7 +742,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowProblem("Váratlan hiba az énekrend betöltésekor: " + ex.Message, interactive);
+            ShowProblem(I18n.F("UnexpectedPlaylistLoad", ex.Message), interactive);
         }
     }
 
@@ -749,11 +757,11 @@ public partial class MainWindow : Window
         {
             var dlg = new SaveFileDialog
             {
-                Title = "Énekrend mentése",
-                Filter = "Énekrend (*.enekrend)|*.enekrend",
+                Title = I18n.T("DlgSavePlaylist"),
+                Filter = I18n.T("FilterPlaylistSave"),
                 DefaultExt = PlaylistService.Extension,
                 AddExtension = true,
-                FileName = path != null ? Path.GetFileName(path) : "énekrend " + DateTime.Today.ToString("yyyy-MM-dd")
+                FileName = path != null ? Path.GetFileName(path) : I18n.T("DefaultPlaylistName") + DateTime.Today.ToString("yyyy-MM-dd")
             };
             string? dir = path != null ? Path.GetDirectoryName(path) : null;
             if (dir != null && Directory.Exists(dir)) dlg.InitialDirectory = dir;
@@ -769,7 +777,7 @@ public partial class MainWindow : Window
             _settings.LastPlaylistPath = path;
             SettingsService.Save(_settings);
             UpdatePlaylistHeader();
-            MessageText.Text = "Énekrend elmentve: " + path;
+            MessageText.Text = I18n.F("PlaylistSaved", path);
             return true;
         }
         catch (HymnFormatException ex)
@@ -779,7 +787,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowProblem("Váratlan hiba az énekrend mentésekor: " + ex.Message, true);
+            ShowProblem(I18n.F("UnexpectedPlaylistSave", ex.Message), true);
             return false;
         }
     }
@@ -790,8 +798,8 @@ public partial class MainWindow : Window
         if (!_playlistDirty || (_session.PlaylistItems.Count == 0 && _playlistPath == null)) return true;
 
         MessageBoxResult r = MessageBox.Show(this,
-            "Az énekrend módosult, és még nincs elmentve. Menti a változásokat?",
-            "Énekvetítő", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            I18n.T("SavePrompt"),
+            I18n.T("AppName"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
         if (r == MessageBoxResult.Cancel) return false;
         if (r == MessageBoxResult.Yes) return SavePlaylist(saveAs: false);
@@ -820,7 +828,7 @@ public partial class MainWindow : Window
         if (chosen == null)
         {
             if (!string.IsNullOrEmpty(wanted) && DisplayBox.SelectedItem != null)
-                MessageText.Text = "A korábban választott kijelző már nem érhető el, másik kijelző lett kiválasztva.";
+                MessageText.Text = I18n.T("DisplayGone");
             chosen = PreferredDisplay();
         }
 
@@ -831,8 +839,8 @@ public partial class MainWindow : Window
         _suppress = previous;
 
         DisplayHint.Text = _displays.Count > 1
-            ? $"{_displays.Count} kijelző csatlakozik. A vetítés a kiválasztott kijelzőn jelenik meg; a kezelőablak a saját kijelzőjén marad."
-            : "Csak egy kijelző érzékelhető. Teljes képernyős vetítésnél a vetítőablak eltakarhatja ezt az ablakot: Alt+Tab-bal válthat vissza, a vetítésen pedig a nyílbillentyűk és a PageUp/PageDown is működnek.";
+            ? I18n.F("DisplaysConnected", _displays.Count)
+            : I18n.T("SingleDisplay");
     }
 
     /// <summary>Alapértelmezett kijelző: az első, amelyiken nem a kezelőablak van (tipikusan a projektor).</summary>
@@ -866,7 +874,7 @@ public partial class MainWindow : Window
         RefreshDisplays();
         if (DisplayBox.SelectedItem is not DisplayInfo display)
         {
-            ShowProblem("Nem található kijelző a vetítéshez.", true);
+            ShowProblem(I18n.T("NoDisplay"), true);
             return;
         }
 
@@ -887,7 +895,7 @@ public partial class MainWindow : Window
             _projection?.Close();
             _projection = null;
             UpdateProjectionButtons();
-            ShowProblem("A vetítőablak nem nyitható meg: " + ex.Message, true);
+            ShowProblem(I18n.F("ProjCannotOpen", ex.Message), true);
         }
     }
 
@@ -913,8 +921,8 @@ public partial class MainWindow : Window
         CloseProjButton.IsEnabled = open;
         FullScreenButton.IsEnabled = open;
         FullScreenButton.Content = open && _projection!.IsFullScreen
-            ? "Kilépés a teljes képernyőből (Esc)"
-            : "Teljes képernyő";
+            ? I18n.T("ExitFullScreen")
+            : I18n.T("FullScreen");
     }
 
     // ---------- Billentyűk, zárás ----------

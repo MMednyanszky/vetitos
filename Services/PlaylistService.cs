@@ -61,11 +61,11 @@ public static class PlaylistService
         }
         catch (UnauthorizedAccessException)
         {
-            throw new HymnFormatException("Az énekrend nem menthető: nincs írási jogosultság ezen a helyen.");
+            throw new HymnFormatException(I18n.T("PlSaveNoAccess"));
         }
         catch (IOException ex)
         {
-            throw new HymnFormatException("Az énekrend nem menthető: " + ex.Message);
+            throw new HymnFormatException(I18n.F("PlSaveFail", ex.Message));
         }
     }
 
@@ -75,16 +75,16 @@ public static class PlaylistService
         try
         {
             if (!File.Exists(path))
-                throw new HymnFormatException("Az énekrend fájl nem található: " + path);
+                throw new HymnFormatException(I18n.F("PlNotFound", path));
             text = File.ReadAllText(path, Encoding.UTF8);
         }
         catch (UnauthorizedAccessException)
         {
-            throw new HymnFormatException("Az énekrend fájlhoz nincs hozzáférési jogosultság.");
+            throw new HymnFormatException(I18n.T("PlNoAccessRead"));
         }
         catch (IOException ex)
         {
-            throw new HymnFormatException("Az énekrend fájl nem olvasható: " + ex.Message);
+            throw new HymnFormatException(I18n.F("PlNotReadable", ex.Message));
         }
 
         PlaylistFileModel? model;
@@ -94,13 +94,13 @@ public static class PlaylistService
         }
         catch (JsonException)
         {
-            throw new HymnFormatException("Az énekrend fájl sérült, vagy nem énekrend formátumú.");
+            throw new HymnFormatException(I18n.T("PlCorrupt"));
         }
 
         if (model?.Items == null)
-            throw new HymnFormatException("Az énekrend fájlban nincs elemlista.");
+            throw new HymnFormatException(I18n.T("PlNoItems"));
         if (model.Version > CurrentVersion)
-            throw new HymnFormatException("Az énekrend újabb programverzióval készült, ez a program nem tudja megnyitni.");
+            throw new HymnFormatException(I18n.T("PlNewer"));
 
         string dir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         var items = new List<PlaylistItem>();
@@ -110,13 +110,13 @@ public static class PlaylistService
         {
             PlaylistItem? it = model.Items[i];
             int pos = i + 1;
-            if (it == null) { warnings.Add($"{pos}. elem: üres, kimaradt."); continue; }
+            if (it == null) { warnings.Add(I18n.F("PlItemEmpty", pos)); continue; }
 
             if (it.Kind == PlaylistItemKind.Hymn)
             {
                 if (it.Number is null or < 0 or > 9999)
                 {
-                    warnings.Add($"{pos}. elem: érvénytelen éneksorszám, kimaradt.");
+                    warnings.Add(I18n.F("PlItemBadNumber", pos));
                     continue;
                 }
                 items.Add(PlaylistItem.ForHymn(it.Number.Value));
@@ -125,7 +125,7 @@ public static class PlaylistService
             {
                 if (string.IsNullOrWhiteSpace(it.FilePath))
                 {
-                    warnings.Add($"{pos}. elem: hiányzik a fájl útvonala, kimaradt.");
+                    warnings.Add(I18n.F("PlItemNoPath", pos));
                     continue;
                 }
                 items.Add(PlaylistItem.ForMedia(it.Kind, Abs(dir, it.FilePath)!));

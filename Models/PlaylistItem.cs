@@ -1,4 +1,5 @@
 using System.IO;
+using HymnProjector.Services;
 
 namespace HymnProjector.Models;
 
@@ -19,9 +20,9 @@ public sealed class PlaylistItem
     /// <summary>Rövid, emberi felirat a listákhoz.</summary>
     public string Describe() => Kind switch
     {
-        PlaylistItemKind.Hymn => $"{Number}. ének",
-        PlaylistItemKind.Image => "Kép: " + FileName,
-        PlaylistItemKind.Video => "Videó: " + FileName,
+        PlaylistItemKind.Hymn => I18n.F("ItemHymn", Number),
+        PlaylistItemKind.Image => I18n.T("ImagePrefix") + FileName,
+        PlaylistItemKind.Video => I18n.T("VideoPrefix") + FileName,
         _ => "?"
     };
 }

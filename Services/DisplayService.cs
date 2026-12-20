@@ -15,7 +15,7 @@ public sealed record DisplayInfo(string DeviceName, PixelRect Bounds, bool IsPri
 {
     public int Width => Bounds.Width;
     public int Height => Bounds.Height;
-    public string Label => $"{Index}. kijelző – {Width}×{Height}{(IsPrimary ? " (elsődleges)" : "")}";
+    public string Label => I18n.F("DisplayLabel", Index, Width, Height) + (IsPrimary ? " " + I18n.T("Primary") : "");
 }
 
 /// <summary>Kijelzők felsorolása és ablakok pontos (pixeles) elhelyezése. Win32 hívásokat használ, WinForms nélkül.</summary>

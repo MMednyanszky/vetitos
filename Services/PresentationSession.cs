@@ -55,10 +55,10 @@ public sealed class PresentationSession
         {
             string file = Path.GetFileName(CurrentMediaPath ?? "");
             Hymn? h = CurrentHymn;
-            if (h != null) return $"{h.Number}. ének – {VerseIndex + 1}/{h.Verses.Count}. versszak";
-            if (_media == ContentType.Image) return "Kép: " + file;
-            if (_media == ContentType.Video) return "Videó: " + file;
-            return PlaylistIndex >= 0 ? "Az énekrend aktuális eleme nem jeleníthető meg" : "Nincs kiválasztott ének";
+            if (h != null) return I18n.F("StatusHymn", h.Number, VerseIndex + 1, h.Verses.Count);
+            if (_media == ContentType.Image) return I18n.T("ImagePrefix") + file;
+            if (_media == ContentType.Video) return I18n.T("VideoPrefix") + file;
+            return PlaylistIndex >= 0 ? I18n.T("StatusItemNotShown") : I18n.T("NoHymnSelected");
         }
     }
 
@@ -68,9 +68,9 @@ public sealed class PresentationSession
         {
             if (PlaylistIndex < 0 || PlaylistIndex >= _items.Count) return "";
             string next = HasNextItem
-                ? " – következő: " + _items[PlaylistIndex + 1].Describe()
-                : " – ez az énekrend utolsó eleme";
-            return $"Énekrend: {PlaylistIndex + 1}/{_items.Count}. elem{next}";
+                ? I18n.F("PlNext", _items[PlaylistIndex + 1].Describe())
+                : I18n.T("PlLast");
+            return I18n.F("PlStatus", PlaylistIndex + 1, _items.Count, next);
         }
     }
 
@@ -90,9 +90,9 @@ public sealed class PresentationSession
         {
             if (CurrentHymn == null) return "";
             int count = CurrentHymn.Verses.Count;
-            if (count == 1) return "Egyversszakos ének – ez egyszerre az eleje és a vége.";
-            if (VerseIndex == 0) return "Az ének eleje – ez az első versszak.";
-            if (VerseIndex == count - 1) return "Az ének vége – ez az utolsó versszak.";
+            if (count == 1) return I18n.T("PosSingle");
+            if (VerseIndex == 0) return I18n.T("PosStart");
+            if (VerseIndex == count - 1) return I18n.T("PosEnd");
             return "";
         }
     }
@@ -159,24 +159,24 @@ public sealed class PresentationSession
 
     private string NoNextMessage()
     {
-        if (CurrentContent == ContentType.None && PlaylistIndex < 0) return "Nincs kiválasztott elem.";
-        if (PlaylistIndex >= 0 && !HasNextItem) return "Az énekrend végére értél, nincs több elem.";
+        if (CurrentContent == ContentType.None && PlaylistIndex < 0) return I18n.T("NoItemSelected");
+        if (PlaylistIndex >= 0 && !HasNextItem) return I18n.T("EndOfPlaylist");
         if (CurrentHymn != null)
             return PlaylistIndex >= 0
-                ? "Az ének utolsó versszaka. A következő elemre a „Következő elem” gombbal léphet."
-                : "Ez az ének utolsó versszaka, nincs több versszak.";
-        return "A következő elemre a „Következő elem” gombbal léphet.";
+                ? I18n.T("LastVerseWithPl")
+                : I18n.T("LastVerse");
+        return I18n.T("NextItemHint");
     }
 
     private string NoPrevMessage()
     {
-        if (CurrentContent == ContentType.None && PlaylistIndex < 0) return "Nincs kiválasztott elem.";
-        if (PlaylistIndex >= 0 && !HasPrevItem) return "Ez az énekrend első eleme, nincs előző elem.";
+        if (CurrentContent == ContentType.None && PlaylistIndex < 0) return I18n.T("NoItemSelected");
+        if (PlaylistIndex >= 0 && !HasPrevItem) return I18n.T("FirstItemNoPrev");
         if (CurrentHymn != null)
             return PlaylistIndex >= 0
-                ? "Az ének első versszaka. Az előző elemre az „Előző elem” gombbal léphet."
-                : "Ez az ének első versszaka, nincs előző versszak.";
-        return "Az előző elemre az „Előző elem” gombbal léphet.";
+                ? I18n.T("FirstVerseWithPl")
+                : I18n.T("FirstVerse");
+        return I18n.T("PrevItemHint");
     }
 
     public bool GoToLastVerse() => GoToVerse(int.MaxValue);
@@ -184,7 +184,7 @@ public sealed class PresentationSession
     public bool NextHymn()
     {
         int idx = IndexOfCurrent();
-        if (idx + 1 >= Hymns.Count) { Notice?.Invoke("Ez az utolsó ének a listában."); return false; }
+        if (idx + 1 >= Hymns.Count) { Notice?.Invoke(I18n.T("LastHymnInList")); return false; }
         SelectHymn(Hymns[idx + 1]);
         return true;
     }
@@ -192,7 +192,7 @@ public sealed class PresentationSession
     public bool PrevHymn()
     {
         int idx = IndexOfCurrent();
-        if (idx <= 0) { Notice?.Invoke("Ez az első ének a listában."); return false; }
+        if (idx <= 0) { Notice?.Invoke(I18n.T("FirstHymnInList")); return false; }
         SelectHymn(Hymns[idx - 1]);
         return true;
     }
@@ -268,7 +268,7 @@ public sealed class PresentationSession
             Hymn? hymn = Hymns.FirstOrDefault(h => h.Number == item.Number);
             if (hymn == null)
             {
-                problem = $"A(z) {item.Number}. ének nem található a betöltött énekfájlban.";
+                problem = I18n.F("HymnNotFoundInFile", item.Number);
             }
             else
             {
@@ -280,7 +280,7 @@ public sealed class PresentationSession
         {
             if (string.IsNullOrEmpty(item.FilePath) || !File.Exists(item.FilePath))
             {
-                problem = "A fájl nem található: " + item.FilePath;
+                problem = I18n.F("FileNotFound", item.FilePath);
             }
             else
             {
@@ -297,17 +297,17 @@ public sealed class PresentationSession
 
     public bool NextItem()
     {
-        if (_items.Count == 0) { Notice?.Invoke("Az énekrend üres."); return false; }
+        if (_items.Count == 0) { Notice?.Invoke(I18n.T("PlaylistEmpty")); return false; }
         int target = PlaylistIndex + 1;   // -1-ből az első elemre lép
-        if (target >= _items.Count) { Notice?.Invoke("Ez az énekrend utolsó eleme."); return false; }
+        if (target >= _items.Count) { Notice?.Invoke(I18n.T("LastPlaylistItem")); return false; }
         return PlayPlaylistItem(target);
     }
 
     public bool PrevItem()
     {
-        if (_items.Count == 0) { Notice?.Invoke("Az énekrend üres."); return false; }
-        if (PlaylistIndex < 0) { Notice?.Invoke("Az énekrend még nincs elindítva."); return false; }
-        if (PlaylistIndex == 0) { Notice?.Invoke("Ez az énekrend első eleme."); return false; }
+        if (_items.Count == 0) { Notice?.Invoke(I18n.T("PlaylistEmpty")); return false; }
+        if (PlaylistIndex < 0) { Notice?.Invoke(I18n.T("PlaylistNotStarted")); return false; }
+        if (PlaylistIndex == 0) { Notice?.Invoke(I18n.T("FirstPlaylistItem")); return false; }
         return PlayPlaylistItem(PlaylistIndex - 1);
     }
 

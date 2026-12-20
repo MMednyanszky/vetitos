@@ -13,16 +13,16 @@ public static class HymnFileReader
         {
             var info = new FileInfo(path);
             if (!info.Exists)
-                throw new HymnFormatException($"A fájl nem található: {path}");
+                throw new HymnFormatException(I18n.F("FileNotFound", path));
             if (info.Length == 0)
-                throw new HymnFormatException("A kiválasztott fájl üres.");
+                throw new HymnFormatException(I18n.T("FileEmpty"));
             if (info.Length > MaxBytes)
-                throw new HymnFormatException("A fájl túl nagy (legfeljebb 20 MB lehet).");
+                throw new HymnFormatException(I18n.T("FileTooLarge"));
 
             byte[] bytes = File.ReadAllBytes(path);
 
             if (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF)))
-                throw new HymnFormatException("A fájl UTF-16 kódolásúnak tűnik. Mentse el UTF-8 kódolással (pl. Jegyzettömb → Mentés másként → Kódolás: UTF-8).");
+                throw new HymnFormatException(I18n.T("FileUtf16"));
 
             int offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
             var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -30,15 +30,15 @@ public static class HymnFileReader
         }
         catch (DecoderFallbackException)
         {
-            throw new HymnFormatException("A fájl nem érvényes UTF-8 kódolású, ezért az ékezetes betűk sérülnének. Mentse el UTF-8 kódolással.");
+            throw new HymnFormatException(I18n.T("FileNotUtf8"));
         }
         catch (UnauthorizedAccessException)
         {
-            throw new HymnFormatException("A fájlhoz nincs hozzáférési jogosultság.");
+            throw new HymnFormatException(I18n.T("FileNoAccess"));
         }
         catch (IOException ex)
         {
-            throw new HymnFormatException("A fájl nem olvasható (talán használatban van): " + ex.Message);
+            throw new HymnFormatException(I18n.F("FileNotReadable", ex.Message));
         }
     }
 }

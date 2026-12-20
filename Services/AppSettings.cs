@@ -20,9 +20,11 @@ public sealed class AppSettings
     public string BackgroundColor { get; set; } = "#000000";
     public string Theme { get; set; } = "Dark";   // "Dark", "Light" vagy "System"
     public bool AutoAdvance { get; set; } = true;
+    public string Language { get; set; } = "Auto";   // "Auto" (OS language) or a language code, e.g. "en", "hu"
 
     public void Normalize()
     {
+        if (string.IsNullOrWhiteSpace(Language)) Language = "Auto";
         if (string.IsNullOrEmpty(LineSeparator)) LineSeparator = SeparatorSet.Default.Line;
         if (string.IsNullOrEmpty(VerseSeparator)) VerseSeparator = SeparatorSet.Default.Verse;
         if (string.IsNullOrEmpty(SongSeparator)) SongSeparator = SeparatorSet.Default.Song;

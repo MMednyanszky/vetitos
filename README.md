@@ -1,199 +1,225 @@
-# Énekvetítő
+# Hymn Projector (Énekvetítő)
 
-Windows 10/11 alatt futó alkalmazás egyházi énekek (és képek, videók) projektorra vetítéséhez.
-Az énekek egy UTF-8 kódolású szövegfájlból töltődnek be, a vetítés fekete hátterű, fehér szövegű, teljes képernyős ablakban történik. A kezelőfelület és a vetítőablak külön van, így a kezelő a saját képernyőjén dolgozik, a közönség pedig csak a vetített tartalmat látja.
+*[Magyar változat → README.hu.md](README.hu.md)*
 
-## Főbb funkciók
+A Windows 10/11 application for projecting hymns (and images and videos) onto a projector. Hymns are loaded from a UTF-8 text file and shown on a black background in white text in a full-screen window. The control window and the projection window are separate, so the operator works on their own screen while the audience sees only the projected content. The goal is speed, even on low-end computers.
 
-- Énekek betöltése szövegfájlból, versszakokra bontva, egyéni (beállítható) elválasztókkal
-- Külön kezelőablak és vetítőablak, kijelzőválasztással (projektor, második monitor)
-- Teljes képernyő a választott kijelzőn, Esc-re visszaállás ablakos módba
-- A szöveg automatikusan a lehető legnagyobb betűméretre igazodik, átméretezéskor is
-- Betűtípus és legnagyobb betűméret állítható
-- Előző / következő versszak gombok és billentyűk
-- Énekrend: énekek, képek és videók előre összeállított, mentett sorrendje
-- Hibás fájl esetén érthető magyar hibaüzenet, az alkalmazás nem omlik össze
+## Features
 
-## Gyors használat
+- Load hymns from a text file, split into verses, with configurable separators
+- Separate control window and projection window, with display selection (projector, second monitor)
+- Full screen on the chosen display; Esc returns to windowed mode
+- Text automatically fits the largest possible font size, also when resized
+- Adjustable font, maximum font size, text color, background color and light/dark theme
+- Previous / next verse buttons and keys
+- Playlist: a saved, pre-arranged order of hymns, images and videos
+- **Interface languages: English and Hungarian built in; more can be added without recompiling**
+- Clear error messages for faulty files; the application does not crash
 
-1. Indítsd az `EnekVetito.exe` fájlt. Induláskor az utoljára használt énekfájlt tölti be, ennek hiányában a `sample\enekek.txt` mintafájlt.
-2. **Énekfájl megnyitása…** (Ctrl+O) gombbal válaszd ki a saját énekfájlodat.
-3. A **Vetítés kijelzője** listában válaszd ki a projektort, majd kattints a **Vetítés indítása** gombra.
-4. A **Teljes képernyő** gombbal (vagy az „Induláskor teljes képernyőn" jelölővel) a vetítés kitölti a kijelzőt.
-5. Válassz egy éneket a listából, és az **Előző versszak** / **Következő versszak** gombokkal léptess.
+## Quick start
 
-Több kijelzőhöz Windowsban állítsd „Kijelzők kiterjesztése" módra (Win+P). Másolás módban a program egyetlen kijelzőt lát.
+1. Run `EnekVetito.exe`. On start it loads the last used hymn file, or the sample file in `sample\` (`hymns_en.txt` for English, `enekek.txt` for Hungarian).
+2. Click **Open hymn file…** (Ctrl+O) and choose your own hymn file.
+3. In the **Projection display** list choose the projector, then click **Start projection**.
+4. Use **Full screen** (or the “Full screen on start” checkbox) to fill the display.
+5. Pick a hymn from the list and step with **Previous verse** / **Next verse**.
 
-## Az énekfájl formátuma
+For multiple displays set Windows to “Extend these displays” (Win+P). In duplicate mode the program sees only one display.
 
-Az énekfájl sima szöveg, **UTF-8** kódolással (Jegyzettömb → Mentés másként → Kódolás: UTF-8). A magyar ékezetek és más Unicode-karakterek támogatottak. A UTF-16 és a hibás UTF-8 fájlt a program visszautasítja, és ezt egyértelműen jelzi.
+## Languages
 
-### Elválasztók (alapértékek)
+The interface follows the Windows display language by default (English is used if the language is not available). You can change it in **Settings → Language**; the change takes effect after restarting the application. The choice is saved in `settings.json`.
 
-| Elem | Alapérték | Jelentés |
-|---|---|---|
-| Énekelválasztó | `#` | Új ének kezdete |
-| Versszak-elválasztó | `\|` | Versszakok határa az éneken belül |
-| Sorelválasztó | `/` | Sortörés a versszakon belül |
+### Adding a new language (no programming needed)
 
-### Szabályok
+1. Copy `lang\_template.json` to `lang\<code>.json` next to the exe, e.g. `lang\de.json` for German (use the two-letter ISO 639-1 code, which is what Windows reports for the display language).
+2. Translate the **values** (the text on the right). Do **not** change the keys (the text on the left).
+3. Set `_name` to the name of the language as it should appear in the list, e.g. `"_name": "Deutsch"`.
+4. Keep the placeholders `{0}`, `{1}`, … exactly as they are; they are replaced by numbers or names at run time. You may move them within the sentence.
+5. Start the program and pick your language in **Settings → Language**.
 
-- Minden ének **éneksorszámmal** kezdődik: 1–4 számjegy (0–9999). A számot szóköz, vagy `.`, `:`, `)` követheti. Példa: `#12 Első sor/Második sor|Új versszak`.
-- A fájlban lévő valódi sortörések **szóközként** viselkednek, ezért a fájl szabadon tördelhető. Kivétel, ha valamelyik elválasztó `\n`-t tartalmaz (lásd lent).
-- Az üres sorokat és üres versszakokat a program kihagyja.
-- A hibás énekblokkot (hiányzó vagy túl hosszú sorszám, nincs szöveg) kihagyja és jelzi, a többi ének betöltődik. Az **Üzenetek megtekintése…** gomb mutatja a részleteket.
-- Ismétlődő sorszámnál figyelmeztetést ad, de mindkét ének megjelenik a listában.
-- Címsor nincs, csak sorszám és szöveg.
+Missing keys fall back to English, and a broken language file is ignored, so a partial translation is safe. Pull requests with new `lang\*.json` files are welcome.
 
-### Példa
+For developers: all user-visible text lives in `Services\Strings.En.cs` and `Services\Strings.Hu.cs` (same keys in both). Code uses `I18n.T("Key")` / `I18n.F("Key", args)`, XAML uses `{loc:Loc Key}`.
 
-```text
-#1 Isten, áldd meg a magyart/Jókedvvel, bőséggel,/Nyújts feléje védő kart,/
-Ha küzd ellenséggel;
+> The hymn file, the separators, and the `.enekrend` playlist extension are language-independent, so files stay compatible between languages.
+
+## The hymn file format
+
+The hymn file is plain text in **UTF-8** encoding (Notepad → Save As → Encoding: UTF-8). Accented letters and other Unicode characters, including non-Latin scripts, are supported. UTF-16 and invalid UTF-8 files are rejected with a clear message.
+
+### Separators (defaults)
+
+| Element         | Default | Meaning                      |
+| --------------- | ------- | ---------------------------- |
+| Hymn separator  | `#`     | Start of a new hymn          |
+| Verse separator | `\|`    | Boundary between verses      |
+| Line separator  | `/`     | Line break within a verse    |
+
+### Rules
+
+- Every hymn starts with a **hymn number** of 1–4 digits (0–9999). The number may be followed by a space or `.`, `:`, `)`. Example: `#12 First line/Second line|New verse`.
+- Real line breaks in the file behave like **spaces**, so the file can be wrapped freely, unless a separator contains `\n` (see below).
+- Empty lines and empty verses are skipped.
+- A faulty hymn block (missing or too long number, no text) is skipped and reported; the other hymns still load. The **View messages…** button shows details.
+- Duplicate numbers produce a warning, but both hymns appear in the list.
+- There is no title, only a number and the text.
+
+### Example
+
+```
+#1 Amazing grace! How sweet the sound/That saved a wretch like me!/I once was lost, but now am found;/Was blind, but now I see.
 |
-Őseinket felhozád/Kárpát szent bércére,/Általad nyert szép hazát/Bendegúznak vére.
+'Twas grace that taught my heart to fear,/And grace my fears relieved;/How precious did that grace appear/The hour I first believed.
 
-#23 Az Úr az én pásztorom; nem szűkölködöm./Füves legelőkön héverésztet engem.
+#2 Praise God, from whom all blessings flow;/Praise Him, all creatures here below;/Praise Him above, ye heavenly host;/Praise Father, Son, and Holy Ghost. Amen.
 ```
 
-A teljes minta a `sample\enekek.txt` fájlban található.
+The full samples are in `sample\hymns_en.txt` and `sample\enekek.txt`.
 
-### Más elválasztók beállítása
+### Custom separators
 
-Nyisd le a főablak alján a **Beállítások** szakaszt, írd át a három elválasztót (sor, versszak, ének), majd kattints az **Alkalmaz és újratöltés** gombra. A program ellenőrzi az értékeket, újraolvassa a fájlt, és elmenti a beállítást. Az **Alapértelmezett** gomb visszaállítja a `/`, `|`, `#` értékeket.
+Open the **Settings** section at the bottom of the main window, edit the three separators (line, verse, hymn), and click **Apply and reload**. The program validates the values, re-reads the file and saves the setting. **Default** restores `/`, `|`, `#`.
 
-- Az elválasztó több karakteres is lehet (pl. `###`, `§§`).
-- Escape-jelek: `\n` (új sor), `\t` (tabulátor), `\\` (visszaper), `\u00A7` (Unicode-karakter, itt a `§`).
-- Nem lehet üres, és nem tartalmazhat számjegyet.
-- A durvább elválasztó (ének > versszak > sor) nem lehet azonos a finomabbal, és nem lehet része annak. A finomabb elválasztó lehet része a durvábbnak (pl. sor: `\n`, versszak: `\n\n`).
+- A separator can be several characters long (e.g. `###`, `§§`).
+- Escape sequences: `\n` (new line), `\t` (tab), `\\` (backslash), `\u00A7` (Unicode character, here `§`).
+- It cannot be empty and cannot contain digits.
+- A coarser separator (hymn > verse > line) must not be identical to, or part of, a finer one. A finer separator may be part of a coarser one (e.g. line: `\n`, verse: `\n\n`).
 
-Példa újsor-alapú formátumra (sor = `\n`, versszak = `\n\n`, ének = `###`):
+Example of a newline-based format (line = `\n`, verse = `\n\n`, hymn = `###`):
 
-```text
+```
 ###12
-Első sor
-Második sor
+First line
+Second line
 
-Új versszak első sora
+First line of the next verse
 ###13
 ...
 ```
 
-## Énekrend
+## Playlist
 
-Az **Énekrend** fülön előre összeállíthatod a vetítés sorrendjét, például az előző napon.
+On the **Playlist** tab you can prepare the order of the service in advance, for example the day before.
 
-- **Ének hozzáadása:** a kiválasztott ének a „Hozzáadás az énekrendhez" gombbal, vagy sorszámok beírásával (pl. `12, 45, 100`).
-- **Kép és videó:** a **＋ Kép…** és **＋ Videó…** gombbal, egyszerre több fájl is.
-- **Sorrend:** ▲ és ▼ gombbal mozgathatod az elemeket, a **Törlés** gombbal vagy a Delete billentyűvel törölheted őket.
-- **Vetítés innen:** a gombbal vagy az elemre duplán kattintva az adott elemtől indul a vetítés.
-- **Mentés:** `.enekrend` fájlba (olvasható JSON). Az utoljára használt énekrendet a program induláskor automatikusan megnyitja.
-- **Továbblépés:** ha az „Az ének végén lépjen tovább a következő énekrendi elemre" jelölő be van kapcsolva, az utolsó versszak után a Következő versszak gomb a következő elemre lép. Visszafelé az előző ének utolsó versszakára ugrik. Az **Előző elem** / **Következő elem** gombok ettől függetlenül mindig működnek.
-- **Hiányzó elemek:** ha egy ének vagy fájl nem található, az elem mellett „⚠ hiányzik" jelzés látszik, de a program nem omlik össze.
-- **Mentetlen módosítás:** bezáráskor vagy váltáskor a program rákérdez.
+- **Add a hymn:** with the “Add to playlist” button for the selected hymn, or by typing numbers (e.g. `12, 45, 100`).
+- **Images and videos:** with the **＋ Image…** and **＋ Video…** buttons, several files at once.
+- **Order:** move items with ▲ and ▼; delete with the **Delete** button or the Delete key.
+- **Project from here:** with the button or by double-clicking an item.
+- **Saving:** to a `.enekrend` file (readable JSON). The last used playlist is opened automatically at start.
+- **Advancing:** if “At the end of a hymn, advance to the next playlist item” is on, the Next verse button after the last verse moves to the next item, and backwards it jumps to the last verse of the previous hymn. The **Previous item** / **Next item** buttons always work.
+- **Missing items:** if a hymn or file is not found, the item is marked “⚠ missing”; the program does not crash.
+- **Unsaved changes:** the program asks when closing or switching.
 
-A képeket és videókat az énekrend fájlhoz képest **relatív útvonallal** menti, ha lehet. Ha az énekrendet és a médiafájlokat egy mappába (vagy pendrájvra) teszed, a gépek között is hordozható marad. Az énekeket **sorszám** alapján azonosítja, és az énekfájl útvonalát is eltárolja.
+Images and videos are stored with a **relative path** to the playlist file when possible, so a playlist with its media in one folder (or on a USB drive) stays portable. Hymns are identified by **number**, and the hymn file path is stored as well.
 
-### Üres képernyő két ének között
+### Blank screen between two hymns
 
-A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920×1080), és vedd fel az énekrendbe a **＋ Kép…** gombbal, ahol üres képernyőre van szükség. Ugyanazt a képet többször is felveheted.
+The simplest solution is a black image: create a black PNG (e.g. 1920×1080) and add it to the playlist with **＋ Image…** wherever you need a blank screen. You can add the same image many times.
 
-### Képek és videók
+### Images and videos
 
-- **Kép:** a vetítőablak arányosan kifeszíti, fekete háttéren. Támogatott: JPG, PNG, BMP, GIF, TIFF. A telefonnal készült, EXIF-tájolású fotókat a program nem forgatja automatikusan, ezeket előre forgasd el.
-- **Videó:** automatikusan elindul. A kezelőablakban Lejátszás, Szünet és Elölről gomb jelenik meg. Javasolt formátum: **MP4 (H.264 kép, AAC hang)**. A lejátszás a Windows beépített kodekjeit használja; a „Windows N" kiadásokon a Media Feature Pack szükséges. A videó teljes hangerővel szól, a hangot a Windows hangerejével állítsd. A videó végén az utolsó kép marad a vetítőn, és nem lép magától tovább.
+- **Images:** stretched proportionally on a black background. Supported: JPG, PNG, BMP, GIF, TIFF. Photos with EXIF orientation (from phones) are not rotated automatically; rotate them beforehand.
+- **Videos:** start automatically. The control window shows Play, Pause and Restart buttons. Recommended format: **MP4 (H.264 video, AAC audio)**. Playback uses Windows’ built-in codecs; “Windows N” editions need the Media Feature Pack. Video plays at full volume; adjust sound with the Windows volume. At the end of a video the last frame stays on screen and the program does not advance by itself.
 
-## Billentyűk
+## Keys
 
-**Vetítőablak** (előbb kattints rá, mert a fókusz alapból a kezelőablaknál marad):
+**Projection window** (click it first, because focus stays in the control window by default):
 
-| Billentyű | Művelet |
-|---|---|
-| →, ↓, PageDown, Szóköz, Enter | Következő versszak |
-| ←, ↑, PageUp, Backspace | Előző versszak |
-| Home / End | Első / utolsó versszak |
-| Esc | Kilépés a teljes képernyőből |
+| Key                           | Action                 |
+| ----------------------------- | ---------------------- |
+| →, ↓, PageDown, Space, Enter  | Next verse             |
+| ←, ↑, PageUp, Backspace       | Previous verse         |
+| Home / End                    | First / last verse     |
+| Esc                           | Leave full screen      |
 
-**Kezelőablak:**
+**Control window:**
 
-| Billentyű | Művelet |
-|---|---|
-| PageDown / PageUp | Következő / előző versszak |
-| Ctrl+O | Énekfájl megnyitása |
-| Delete (az énekrend listában) | Kijelölt elem törlése |
+| Key                            | Action                  |
+| ------------------------------ | ----------------------- |
+| PageDown / PageUp              | Next / previous verse   |
+| Ctrl+O                         | Open hymn file          |
+| Delete (in the playlist list)  | Delete selected item    |
 
-A kezelőgombok önmagukban is elegendők, a billentyűk csak kényelmi funkciók.
+The buttons are sufficient on their own; the keys are only shortcuts.
 
-## Fordítás
+## Building
 
-### GitHub Actions (telepítés nélkül)
+### GitHub Actions (no installation)
 
-A repóban lévő `.github/workflows/build.yml` minden pushnál lefordítja az alkalmazást. Az **Actions** fülön a lefutott build **Artifacts** részéből letölthető az `EnekVetito-portable` ZIP, benne az `EnekVetito.exe` fájllal.
+`.github/workflows/build.yml` builds the application on every push. Download the `EnekVetito-portable` ZIP, containing `EnekVetito.exe`, from the **Artifacts** section of the finished run on the **Actions** tab.
 
-### Saját gépen
+### On your own machine
 
-Előfeltétel: Windows 10/11 és a .NET SDK 10 (`winget install Microsoft.DotNet.SDK.10`). Ha csak a .NET 8 SDK van meg, írd át a `.csproj`-ban a `TargetFramework` értékét `net8.0-windows`-ra.
+Prerequisites: Windows 10/11 and the .NET SDK 10 (`winget install Microsoft.DotNet.SDK.10`). If you only have the .NET 8 SDK, change `TargetFramework` in the `.csproj` to `net8.0-windows`.
 
-```powershell
-# fordítás és indítás
+```
+# build and run
 dotnet run -c Release
 
-# önálló, telepítés nélkül futtatható exe
+# standalone exe that runs without installation
 dotnet publish -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
-Az eredmény a `publish\EnekVetito.exe`. A `sample` mappát érdemes mellé másolni.
+The result is `publish\EnekVetito.exe`. Copy the `sample` and `lang` folders next to it (the build copies them automatically).
 
-## Hordozható használat
+## Portable use
 
-Az exe önálló (a .NET futtatókörnyezet benne van), telepítés nélkül, akár pendrájvról is fut. Ha az exe mellett van egy `portable.txt` nevű fájl, a program a beállításait (`settings.json`) az exe mappájába menti, különben a `%AppData%\EnekVetito\` mappába.
+The exe is self-contained (it includes the .NET runtime) and runs without installation, even from a USB drive. If a file named `portable.txt` is next to the exe, settings (`settings.json`) are stored in the exe’s folder; otherwise in `%AppData%\EnekVetito\`.
 
-Az első indításnál a Windows SmartScreen figyelmeztethet, mert az exe nincs digitálisan aláírva: **További információ → Futtatás mégis**. Letöltött ZIP-nél előbb kattints jobb gombbal a ZIP-re → Tulajdonságok → **Feloldás**, és csak utána csomagold ki.
+On first launch Windows SmartScreen may warn because the exe is not digitally signed: **More info → Run anyway**. For a downloaded ZIP, first right-click the ZIP → Properties → **Unblock**, and only then extract it.
 
-## Projekt felépítése
+## Project structure
 
 ```
 EnekVetito.csproj
-app.manifest                    (monitoronkénti DPI-tudatosság)
+app.manifest                    (per-monitor DPI awareness)
 App.xaml / App.xaml.cs
-sample/enekek.txt               (minta énekfájl)
+sample/enekek.txt               (Hungarian sample hymn file)
+sample/hymns_en.txt             (English sample hymn file)
+lang/_template.json             (template for new interface languages)
 Models/
-  Hymn.cs                       (ének, versszak)
-  ParseResult.cs                (feldolgozás eredménye, figyelmeztetések)
-  PlaylistItem.cs               (énekrendi elem)
+  Hymn.cs                       (hymn, verse)
+  ParseResult.cs                (parse result, warnings)
+  PlaylistItem.cs               (playlist item)
 Services/
-  HymnFormatException.cs        (felhasználónak szánt hibaüzenet)
-  SeparatorSet.cs               (elválasztók, escape-ek, ellenőrzés)
-  HymnFileReader.cs             (fájlbeolvasás, szigorú UTF-8)
-  HymnParser.cs                 (szövegfeldolgozás: énekek, versszakok, sorok)
-  AppSettings.cs                (beállítások mentése)
-  DisplayService.cs             (kijelzők, ablak-elhelyezés)
-  PlaylistService.cs            (énekrend mentése, betöltése)
-  PresentationSession.cs        (közös állapot a két ablaknak)
+  I18n.cs                       (localization: language selection, string lookup, lang\*.json)
+  LocExtension.cs               (XAML markup extension {loc:Loc Key})
+  Strings.En.cs / Strings.Hu.cs (built-in interface texts)
+  HymnFormatException.cs        (user-facing error message)
+  SeparatorSet.cs               (separators, escapes, validation)
+  HymnFileReader.cs             (file reading, strict UTF-8)
+  HymnParser.cs                 (text processing: hymns, verses, lines)
+  AppSettings.cs                (saving settings)
+  DisplayService.cs             (displays, window placement)
+  PlaylistService.cs            (saving and loading playlists)
+  PresentationSession.cs        (state shared by the two windows)
 Controls/
-  FitTextControl.cs             (ablakhoz igazodó szövegrajzoló)
+  FitTextControl.cs             (text renderer that fits the window)
 Views/
-  MainWindow.xaml(.cs)          (kezelőablak)
-  ProjectionWindow.xaml(.cs)    (vetítőablak)
+  MainWindow.xaml(.cs)          (control window)
+  ProjectionWindow.xaml(.cs)    (projection window)
 ```
 
-A két ablak ugyanazt a `PresentationSession` objektumot figyeli, ezért bármelyiken történik a váltás, a másik azonnal frissül.
+Both windows observe the same `PresentationSession` object, so a change in either one updates the other immediately.
 
-## Hibaelhárítás
+## Troubleshooting
 
-| Tünet | Teendő |
-|---|---|
-| „A fájl nem érvényes UTF-8 kódolású" | Mentsd újra a fájlt UTF-8 kódolással. |
-| „A fájlban nem található érvényes ének" | Ellenőrizd az elválasztókat a Beállításokban, és hogy minden ének sorszámmal kezdődik. |
-| Egy ének hiányzik a listából | Az **Üzenetek megtekintése…** gomb megmondja, miért maradt ki (hiányzó vagy túl hosszú sorszám, nincs szöveg). |
-| A videó nem indul | Konvertáld MP4-be (H.264 + AAC). A kezelőablak üzenetet ad a hibáról. |
-| A fénykép oldalra fordítva látszik | Forgasd el a képet képszerkesztővel, a program az EXIF-tájolást nem veszi figyelembe. |
-| A teljes képernyős vetítés eltakarja a kezelőablakot | Egy kijelzőnél Alt+Tab-bal válthatsz vissza. Két kijelzővel a vetítés a másikon fut. |
-| A kijelzőválasztás visszaáll | Ha Windowsban átrendezed a monitorokat, a mentett választás helyett az alapértelmezettet használhatja. |
+| Symptom                                           | What to do                                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| “The file is not valid UTF-8”                     | Save the file again with UTF-8 encoding.                                                                |
+| “No valid hymn found in the file”                 | Check the separators in Settings and that every hymn starts with a number.                              |
+| A hymn is missing from the list                   | **View messages…** tells you why it was skipped (missing or too long number, no text).                  |
+| The video does not start                          | Convert it to MP4 (H.264 + AAC). The control window shows a message about the error.                    |
+| A photo appears rotated                           | Rotate it in an image editor; the program ignores EXIF orientation.                                     |
+| Full-screen projection covers the control window  | With one display use Alt+Tab to switch back. With two displays the projection runs on the other one.    |
+| The display selection resets                      | If you rearrange monitors in Windows, the program may use the default instead of the saved choice.      |
+| The interface is in the wrong language            | Change it in **Settings → Language** and restart.                                                       |
 
-## Ismert korlátok
+## Known limitations
 
-- Az énekrend az énekeket sorszám alapján azonosítja. Ha az énekfájlban később átszámozod az énekeket, az énekrend más éneket fog mutatni.
-- Az énekrend nem tárolja az elválasztókat, ezek a program beállításai.
-- Ablakos állapotban a **Teljes képernyő** gomb mindig a listában kiválasztott kijelzőt használja, akkor is, ha a vetítőablakot közben kézzel máshová húztad.
+- A playlist identifies hymns by number. If you renumber hymns in the hymn file later, the playlist will show different hymns.
+- A playlist does not store the separators; those are program settings.
+- In windowed mode the **Full screen** button always uses the display selected in the list, even if you dragged the projection window elsewhere by hand.
+- The Windows file dialogs and message-box buttons (Yes/No/Cancel, Open/Cancel) use the Windows display language, not the language selected in the program.

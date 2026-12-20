@@ -17,7 +17,7 @@ public static class HymnParser
         SeparatorSet sep = configured.Resolve();   // HymnFormatException, ha az elválasztók hibásak
 
         if (string.IsNullOrWhiteSpace(text))
-            throw new HymnFormatException("A fájl üres, nincs benne feldolgozható szöveg.");
+            throw new HymnFormatException(I18n.T("ParserEmpty"));
 
         text = text.Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -40,14 +40,14 @@ public static class HymnParser
 
         foreach (var g in result.Hymns.GroupBy(h => h.Number).Where(g => g.Count() > 1))
             result.Issues.Add(new ParseIssue(IssueSeverity.Warning,
-                $"A(z) {g.Key}. sorszám {g.Count()}-szor szerepel; a listában mindegyik megjelenik."));
+                I18n.F("DupNumber", g.Key, g.Count())));
 
         return result;
     }
 
     private static void ParseSong(string block, int blockNo, SeparatorSet sep, ParseResult result)
     {
-        string where = $"{blockNo}. énekblokk („{Snippet(block)}”)";
+        string where = I18n.F("BlockWhere", blockNo, Snippet(block));
 
         int i = 0;
         while (i < block.Length && char.IsAsciiDigit(block[i])) i++;
@@ -55,19 +55,19 @@ public static class HymnParser
         if (i == 0)
         {
             result.Issues.Add(new ParseIssue(IssueSeverity.Error,
-                $"{where}: hiányzik az éneksorszám – minden éneknek számmal kell kezdődnie. Az ének kimaradt."));
+                I18n.F("MissingNumber", where)));
             return;
         }
         if (i > MaxDigits)
         {
             result.Issues.Add(new ParseIssue(IssueSeverity.Error,
-                $"{where}: az éneksorszám túl hosszú ({i} számjegy, legfeljebb {MaxDigits} lehet). Az ének kimaradt."));
+                I18n.F("NumberTooLong", where, i, MaxDigits)));
             return;
         }
         if (i < block.Length && char.IsLetter(block[i]))
         {
             result.Issues.Add(new ParseIssue(IssueSeverity.Error,
-                $"{where}: a sorszámot szóköznek vagy elválasztónak kell követnie, nem betűnek. Az ének kimaradt."));
+                I18n.F("NumberLetter", where)));
             return;
         }
 
@@ -88,7 +88,7 @@ public static class HymnParser
                 // Az elején/végén álló üres részt csendben eldobjuk, a közbülsőről figyelmeztetünk.
                 if (v > 0 && v < rawVerses.Length - 1)
                     result.Issues.Add(new ParseIssue(IssueSeverity.Warning,
-                        $"{number}. ének: üres versszak (a(z) {v + 1}. pozícióban) kimaradt."));
+                        I18n.F("EmptyVerse", number, v + 1)));
                 continue;
             }
             verses.Add(new Verse(lines));
@@ -96,7 +96,7 @@ public static class HymnParser
 
         if (verses.Count == 0)
         {
-            result.Issues.Add(new ParseIssue(IssueSeverity.Error, $"{number}. ének: nincs szövege, kimaradt."));
+            result.Issues.Add(new ParseIssue(IssueSeverity.Error, I18n.F("NoText", number)));
             return;
         }
 

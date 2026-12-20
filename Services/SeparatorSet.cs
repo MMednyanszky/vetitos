@@ -36,26 +36,25 @@ public sealed record SeparatorSet(string Line, string Verse, string Song)
 
     private void Validate()
     {
-        foreach (var (name, value) in new[] { ("sorok", Line), ("versszakok", Verse), ("énekek", Song) })
+        foreach (var (name, value) in new[] { (I18n.T("SepNameLine"), Line), (I18n.T("SepNameVerse"), Verse), (I18n.T("SepNameSong"), Song) })
         {
             if (value.Length == 0)
-                throw new HymnFormatException($"A(z) {name} elválasztója nem lehet üres.");
+                throw new HymnFormatException(I18n.F("SepEmpty", name));
             if (value.Any(char.IsDigit))
-                throw new HymnFormatException($"A(z) {name} elválasztója nem tartalmazhat számjegyet (összetéveszthető a sorszámmal).");
+                throw new HymnFormatException(I18n.F("SepDigit", name));
         }
 
         // Feldolgozási sorrend: ének -> versszak -> sor.
         // A durvább elválasztó nem lehet része/azonos a finomabbal, különben a felosztás félreérthető.
-        CheckPair("énekek", Song, "versszakok", Verse);
-        CheckPair("énekek", Song, "sorok", Line);
-        CheckPair("versszakok", Verse, "sorok", Line);
+        CheckPair(I18n.T("SepNameSong"), Song, I18n.T("SepNameVerse"), Verse);
+        CheckPair(I18n.T("SepNameSong"), Song, I18n.T("SepNameLine"), Line);
+        CheckPair(I18n.T("SepNameVerse"), Verse, I18n.T("SepNameLine"), Line);
     }
 
     private static void CheckPair(string coarseName, string coarse, string fineName, string fine)
     {
         if (fine.Contains(coarse))
             throw new HymnFormatException(
-                $"Az elválasztók félreérthetők: a(z) {coarseName} elválasztója („{Show(coarse)}”) azonos a(z) {fineName} elválasztójával " +
-                $"(„{Show(fine)}”), vagy része annak. A finomabb elválasztó lehet része a durvábbnak (pl. sor: \\n, versszak: \\n\\n), fordítva nem.");
+                I18n.F("SepAmbiguous", coarseName, Show(coarse), fineName, Show(fine)));
     }
 }

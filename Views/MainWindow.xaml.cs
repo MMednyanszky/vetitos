@@ -68,6 +68,8 @@ public partial class MainWindow : Window
         FontSizeValue.Text = $"{_settings.MaxFontSize:0}";
         StartFullScreenCheck.IsChecked = _settings.StartFullScreen;
         AutoAdvanceCheck.IsChecked = _settings.AutoAdvance;
+        VolumeSlider.Value = _settings.VideoVolume;
+        VolumeValue.Text = $"{_settings.VideoVolume:0}%";
         ThemeBox.ItemsSource = new[] { "Sötét", "Világos", "Rendszer szerinti" };
         int themeIndex = Array.IndexOf(ThemeKeys, _settings.Theme);
         ThemeBox.SelectedIndex = themeIndex < 0 ? 0 : themeIndex;
@@ -75,6 +77,8 @@ public partial class MainWindow : Window
 
         _session.SetAppearance(FontBox.SelectedItem as string ?? "Segoe UI", _settings.MaxFontSize);
         _session.SetAutoAdvance(_settings.AutoAdvance);
+        _session.SetVolume(_settings.VideoVolume / 100.0);
+        UpdateMuteButton();
         InitColorControls();
         _session.Changed += RefreshFromSession;
         _session.PlaylistChanged += RecheckMissing;
@@ -413,6 +417,27 @@ public partial class MainWindow : Window
     private void MediaPause_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Pause);
     private void MediaRestart_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Restart);
 
+    // ---------- Elsötétítés, hangerő ----------
+
+    private void Blackout_Click(object sender, RoutedEventArgs e) => _session.ToggleBlackout();
+
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppress) return;
+        VolumeValue.Text = $"{e.NewValue:0}%";
+        _settings.VideoVolume = e.NewValue;
+        _session.SetVolume(e.NewValue / 100.0);
+    }
+
+    private void MuteToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _session.SetMuted(!_session.IsMuted);
+        UpdateMuteButton();
+    }
+
+    private void UpdateMuteButton()
+        => MuteButton.Content = _session.IsMuted ? "🔇 Hang bekapcsolása" : "🔊 Némítás";
+
     private void GotoBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         => e.Handled = !e.Text.All(char.IsAsciiDigit);
 
@@ -472,6 +497,17 @@ public partial class MainWindow : Window
         PositionText.Text = _session.PositionText;
         PositionText.Foreground = _boundaryBrush;
         PlaylistStatus.Text = _session.PlaylistStatusText;
+
+        PreviewInfo cur = _session.CurrentPreview;
+        PreviewInfo nxt = _session.NextPreview;
+        CurrentPreviewBox.Header = cur.Label;
+        CurrentPreviewText.Text = cur.Text;
+        NextPreviewBox.Header = nxt.Label;
+        NextPreviewText.Text = nxt.Text;
+
+        bool blackout = _session.IsBlackout;
+        BlackoutBanner.Visibility = blackout ? Visibility.Visible : Visibility.Collapsed;
+        BlackoutButton.Content = blackout ? "▶ Folytatás – a vetítő visszakapcsolása (B)" : "⬛ Elsötétítés (B)";
         MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
 
         PrevVerseButton.IsEnabled = _session.CanPrevVerse;
@@ -928,6 +964,13 @@ public partial class MainWindow : Window
             return;
         }
         if (Keyboard.FocusedElement is TextBox) return;
+
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            _session.ToggleBlackout();
+            e.Handled = true;
+            return;
+        }
 
         if (e.Key == Key.PageDown) { _session.NextVerse(); e.Handled = true; }
         else if (e.Key == Key.PageUp) { _session.PrevVerse(); e.Handled = true; }

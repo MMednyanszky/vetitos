@@ -11,6 +11,8 @@
                RenderOptions.BitmapScalingMode="HighQuality" />
         <MediaElement x:Name="VideoView" LoadedBehavior="Manual" UnloadedBehavior="Manual"
                       Stretch="Uniform" Volume="1" Visibility="Collapsed"
-                      MediaFailed="Video_Failed" />
+                      MediaFailed="Video_Failed" MediaEnded="Video_Ended" />
+        <!-- Elsötétítés: a háttérszíntől függetlenül mindig fekete, minden más felett -->
+        <Border x:Name="BlackoutLayer" Background="Black" Visibility="Collapsed" />
     </Grid>
 </Window>

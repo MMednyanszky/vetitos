@@ -7,6 +7,9 @@ namespace HymnProjector.Services;
 public enum ContentType { None, Verse, Image, Video }
 public enum MediaCommand { Play, Pause, Restart }
 
+/// <summary>Rövid felirat és szöveg a kezelőablak előnézetéhez.</summary>
+public sealed record PreviewInfo(string Label, string Text);
+
 /// <summary>
 /// A kezelőablak és a vetítőablak közös állapota: énekek, énekrend, az aktuális tartalom
 /// (versszak, kép vagy videó) és a megjelenési beállítások.
@@ -21,6 +24,8 @@ public sealed class PresentationSession
     public event Action? PlaylistChanged;
     public event Action<string>? Notice;
     public event Action<MediaCommand>? MediaCommandRequested;
+    /// <summary>A videó hangerejének vagy némításának változása (csak a hangot érinti).</summary>
+    public event Action? AudioChanged;
 
     private readonly List<PlaylistItem> _items = new();
     private ContentType _media = ContentType.None;
@@ -44,6 +49,13 @@ public sealed class PresentationSession
     public double MaxFontSize { get; private set; } = 160;
     public Color TextColor { get; private set; } = Colors.White;
     public Color BackgroundColor { get; private set; } = Colors.Black;
+
+    /// <summary>Igaz, ha a vetítőablakra fekete réteg került (a mögötte lévő tartalom közben változhat).</summary>
+    public bool IsBlackout { get; private set; }
+
+    /// <summary>Videó hangereje 0 és 1 között.</summary>
+    public double Volume { get; private set; } = 1.0;
+    public bool IsMuted { get; private set; }
 
     public ContentType CurrentContent => CurrentHymn != null ? ContentType.Verse : _media;
 
@@ -95,6 +107,62 @@ public sealed class PresentationSession
             if (VerseIndex == count - 1) return "Az ének vége – ez az utolsó versszak.";
             return "";
         }
+    }
+
+    // ---------- Előnézet ----------
+
+    /// <summary>Az éppen vetített tartalom rövid leírása.</summary>
+    public PreviewInfo CurrentPreview
+    {
+        get
+        {
+            Hymn? h = CurrentHymn;
+            if (h != null)
+                return new PreviewInfo($"Most látszik: {VerseIndex + 1}. versszak", h.Verses[VerseIndex].Text);
+
+            string file = Path.GetFileName(CurrentMediaPath ?? "");
+            if (_media == ContentType.Image) return new PreviewInfo("Most látszik: kép", file);
+            if (_media == ContentType.Video) return new PreviewInfo("Most látszik: videó", file);
+            return new PreviewInfo("Most látszik", "(nincs kiválasztott tartalom)");
+        }
+    }
+
+    /// <summary>Az, ami a „Következő versszak” lépésre kerülne a vetítőre.</summary>
+    public PreviewInfo NextPreview
+    {
+        get
+        {
+            if (CurrentHymn != null && VerseIndex < CurrentHymn.Verses.Count - 1)
+                return new PreviewInfo($"Következő: {VerseIndex + 2}. versszak", CurrentHymn.Verses[VerseIndex + 1].Text);
+
+            if (AutoAdvance && HasNextItem) return DescribeNextItem(PlaylistIndex + 1);
+
+            if (CurrentHymn == null && _media == ContentType.None) return new PreviewInfo("Következő", "");
+
+            string text = PlaylistIndex >= 0 && HasNextItem
+                ? "(itt a vége – a következő elemre a „Következő elem” gombbal léphet)"
+                : PlaylistIndex >= 0 ? "(ez az énekrend utolsó eleme)"
+                : CurrentHymn != null ? "(ez az ének utolsó versszaka)"
+                : "(nincs több tartalom)";
+            return new PreviewInfo("Következő", text);
+        }
+    }
+
+    private PreviewInfo DescribeNextItem(int index)
+    {
+        PlaylistItem item = _items[index];
+        const string label = "Következő elem";
+
+        if (item.Kind == PlaylistItemKind.Hymn)
+        {
+            Hymn? hymn = Hymns.FirstOrDefault(x => x.Number == item.Number);
+            return hymn == null
+                ? new PreviewInfo(label, $"⚠ A(z) {item.Number}. ének nem található a betöltött énekfájlban.")
+                : new PreviewInfo($"{label}: {hymn.Number}. ének – 1. versszak", hymn.Verses[0].Text);
+        }
+
+        bool exists = !string.IsNullOrEmpty(item.FilePath) && File.Exists(item.FilePath);
+        return new PreviewInfo(label, exists ? item.Describe() : "⚠ A fájl nem található: " + item.Describe());
     }
 
     // ---------- Énekek ----------
@@ -309,6 +377,30 @@ public sealed class PresentationSession
         if (PlaylistIndex < 0) { Notice?.Invoke("Az énekrend még nincs elindítva."); return false; }
         if (PlaylistIndex == 0) { Notice?.Invoke("Ez az énekrend első eleme."); return false; }
         return PlayPlaylistItem(PlaylistIndex - 1);
+    }
+
+    // ---------- Elsötétítés és hang ----------
+
+    public void SetBlackout(bool on)
+    {
+        if (IsBlackout == on) return;
+        IsBlackout = on;
+        Changed?.Invoke();
+    }
+
+    public void ToggleBlackout() => SetBlackout(!IsBlackout);
+
+    /// <summary>Videó hangereje 0 (néma) és 1 (teljes) között.</summary>
+    public void SetVolume(double volume)
+    {
+        Volume = Math.Clamp(volume, 0, 1);
+        AudioChanged?.Invoke();
+    }
+
+    public void SetMuted(bool muted)
+    {
+        IsMuted = muted;
+        AudioChanged?.Invoke();
     }
 
     // ---------- Média, megjelenés, üzenetek ----------

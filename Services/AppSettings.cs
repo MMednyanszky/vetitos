@@ -20,6 +20,7 @@ public sealed class AppSettings
     public string BackgroundColor { get; set; } = "#000000";
     public string Theme { get; set; } = "Dark";   // "Dark", "Light" vagy "System"
     public bool AutoAdvance { get; set; } = true;
+    public double VideoVolume { get; set; } = 100;   // 0–100
 
     public void Normalize()
     {
@@ -29,6 +30,7 @@ public sealed class AppSettings
         if (string.IsNullOrWhiteSpace(FontFamilyName)) FontFamilyName = "Segoe UI";
         MaxFontSize = Math.Clamp(MaxFontSize, PresentationSession.MinFontSizeLimit, PresentationSession.MaxFontSizeLimit);
         if (Theme is not ("Dark" or "Light" or "System")) Theme = "Dark";
+        VideoVolume = double.IsNaN(VideoVolume) ? 100 : Math.Clamp(VideoVolume, 0, 100);
         if (!ColorHelper.TryParse(TextColor, out _)) TextColor = "#FFFFFF";
         if (!ColorHelper.TryParse(BackgroundColor, out _)) BackgroundColor = "#000000";
     }

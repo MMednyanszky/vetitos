@@ -109,6 +109,29 @@
                 <TextBlock x:Name="PlaylistStatus" DockPanel.Dock="Top" Foreground="DimGray"
                            MinHeight="20" Margin="0,0,0,8" TextWrapping="Wrap" />
 
+                <TextBlock x:Name="BlackoutBanner" DockPanel.Dock="Top" Visibility="Collapsed"
+                           Foreground="#FF5252" FontWeight="Bold" FontSize="16" Margin="0,0,0,6"
+                           Text="● ELSÖTÉTÍTVE – a vetítő most fekete (B: folytatás)" />
+
+                <!-- Előnézet: mi látszik most, és mi jön a következő lépésre -->
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <GroupBox x:Name="CurrentPreviewBox" Header="Most látszik">
+                        <ScrollViewer Height="110" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="CurrentPreviewText" TextWrapping="Wrap" FontSize="16" Margin="4" />
+                        </ScrollViewer>
+                    </GroupBox>
+                    <GroupBox x:Name="NextPreviewBox" Grid.Column="2" Header="Következő">
+                        <ScrollViewer Height="110" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="NextPreviewText" TextWrapping="Wrap" FontSize="16" Margin="4" />
+                        </ScrollViewer>
+                    </GroupBox>
+                </Grid>
+
                 <!-- Léptetés -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <TextBlock x:Name="NoticeText" Foreground="Firebrick" MinHeight="20" Margin="0,0,0,4" TextWrapping="Wrap" />
@@ -118,6 +141,12 @@
                         <Button Content="▶ Lejátszás" Click="MediaPlay_Click" />
                         <Button Content="⏸ Szünet" Click="MediaPause_Click" />
                         <Button Content="⏮ Elölről" Click="MediaRestart_Click" />
+                        <Button x:Name="MuteButton" Content="🔊 Némítás" Click="MuteToggle_Click" />
+                        <TextBlock Text="Hangerő:" VerticalAlignment="Center" Margin="4,0,6,0" />
+                        <Slider x:Name="VolumeSlider" Width="140" Minimum="0" Maximum="100"
+                                TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" />
+                        <TextBlock x:Name="VolumeValue" Width="48" Margin="6,0,0,0" VerticalAlignment="Center" />
                     </WrapPanel>
 
                     <Grid Margin="0,0,0,8">
@@ -130,6 +159,8 @@
                         <Button x:Name="NextVerseButton" Grid.Column="1" Style="{StaticResource BigNavButton}"
                                 Margin="0" Content="Következő versszak  ›" Click="NextVerse_Click" />
                     </Grid>
+                    <Button x:Name="BlackoutButton" Content="⬛ Elsötétítés (B)" Click="Blackout_Click"
+                            HorizontalAlignment="Stretch" Height="40" FontWeight="SemiBold" Margin="0,0,0,8" />
                     <WrapPanel>
                         <Button x:Name="PrevItemButton" Content="⏮ Előző elem" ToolTip="Előző énekrendi elem" Click="PrevItem_Click" />
                         <Button x:Name="NextItemButton" Content="Következő elem ⏭" ToolTip="Következő énekrendi elem" Click="NextItem_Click" />

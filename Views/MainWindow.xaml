@@ -2,50 +2,144 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ctl="clr-namespace:HymnProjector.Controls"
-        Title="Énekvetítő – kezelőablak" Width="1120" Height="900" MinWidth="920" MinHeight="760"
+        Title="Énekvetítő – kezelőablak" Width="1360" Height="820" MinWidth="1180" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
+        <!-- ===== Gombok ===== -->
         <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
-        <Style x:Key="BigNavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="FontSize" Value="22" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Height" Value="68" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-        </Style>
+        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}" />
         <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="Margin" Value="0,0,4,4" />
         </Style>
+        <Style x:Key="BigNavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="64" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+
+        <!-- Kitöltött (akcentszínű / piros) gombok saját sablonnal, hogy a téma ne írja felül a színt -->
+        <ControlTemplate x:Key="FilledButtonTemplate" TargetType="Button">
+            <Grid>
+                <Border Background="{TemplateBinding Background}" CornerRadius="8" />
+                <Border x:Name="Hover" CornerRadius="8" Background="#26FFFFFF" Visibility="Collapsed" />
+                <Border x:Name="Press" CornerRadius="8" Background="#33000000" Visibility="Collapsed" />
+                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter TargetName="Press" Property="Visibility" Value="Visible" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="Template" Value="{StaticResource FilledButtonTemplate}" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style x:Key="BigPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Height" Value="64" />
+        </Style>
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+        </Style>
+
+        <!-- ===== Kártya és szövegek ===== -->
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        </Style>
+        <Style x:Key="Muted" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,18,0,8" />
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="12">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Fájlkezelés -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,10">
-            <Button Content="Énekfájl megnyitása… (Ctrl+O)" Click="Open_Click" DockPanel.Dock="Left" />
-            <Button x:Name="ReloadButton" Content="Újratöltés" Click="Reload_Click" DockPanel.Dock="Left" IsEnabled="False" />
-            <TextBlock x:Name="FilePathText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Text="Nincs betöltött fájl" />
-        </DockPanel>
+        <!-- ===== Fejléc: fájl és beállítások ===== -->
+        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Énekvetítő" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <Button Grid.Column="1" Content="📂  Énekfájl megnyitása…  (Ctrl+O)" Click="Open_Click" />
+                <Button Grid.Column="2" x:Name="ReloadButton" Content="↻  Újratöltés" Click="Reload_Click" IsEnabled="False" />
+                <TextBlock Grid.Column="3" x:Name="FilePathText" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="6,0,12,0" Text="Nincs betöltött fájl"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <Button Grid.Column="4" x:Name="SettingsToggle" Content="⚙  Beállítások" Click="ToggleSettings_Click" Margin="0" />
+            </Grid>
+        </Border>
 
-        <!-- Fő terület -->
-        <Grid Grid.Row="1">
+        <!-- ===== Vetítés: kijelző és indítás ===== -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,10,0,0" Padding="14,10">
+            <StackPanel>
+                <WrapPanel>
+                    <TextBlock Text="Vetítés" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ComboBox x:Name="DisplayBox" Width="280" Margin="0,0,8,0" DisplayMemberPath="Label"
+                              SelectionChanged="DisplayBox_SelectionChanged" />
+                    <Button Content="↻" ToolTip="Kijelzők frissítése" Padding="10,6" Click="RefreshDisplays_Click" />
+                    <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="▶  Vetítés indítása"
+                            Click="StartProjection_Click" />
+                    <Button x:Name="FullScreenButton" Content="Teljes képernyő" Click="FullScreen_Click" />
+                    <Button x:Name="CloseProjButton" Content="Vetítés bezárása" Click="CloseProjection_Click" />
+                    <CheckBox x:Name="StartFullScreenCheck" Content="Induláskor teljes képernyőn" VerticalAlignment="Center" />
+                </WrapPanel>
+                <TextBlock x:Name="DisplayHint" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- ===== Fő terület: könyvtár | műsor | vezérlés ===== -->
+        <Grid Grid.Row="2" Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="380" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="300" MinWidth="240" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" MinWidth="480" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="390" />
             </Grid.ColumnDefinitions>
 
+            <!-- Könyvtár: énekek és énekrend -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="8">
             <TabControl>
                 <!-- Énekek -->
                 <TabItem Header="Énekek">
@@ -77,8 +171,8 @@
 
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <TextBlock Text="Énekek sorszámmal:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox x:Name="NumbersBox" Width="110" ToolTip="Például: 12, 45, 100" KeyDown="NumbersBox_KeyDown" />
+                                <TextBlock Text="Sorszámok:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox x:Name="NumbersBox" Width="100" ToolTip="Például: 12, 45, 100" KeyDown="NumbersBox_KeyDown" />
                                 <Button Style="{StaticResource SmallButton}" Margin="6,0,0,0" Content="Hozzáad" Click="AddNumbers_Click" />
                             </StackPanel>
                             <WrapPanel>
@@ -101,181 +195,231 @@
                     </DockPanel>
                 </TabItem>
             </TabControl>
+            </Border>
+            <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" ShowsPreview="False" />
 
-            <DockPanel Grid.Column="2">
-                <TextBlock x:Name="StatusLabel" DockPanel.Dock="Top" FontSize="26" FontWeight="Bold"
-                           TextTrimming="CharacterEllipsis" Text="Nincs kiválasztott ének" />
-                <TextBlock x:Name="PositionText" DockPanel.Dock="Top" FontSize="16" FontWeight="SemiBold"
-                           MinHeight="26" Margin="0,2,0,0" />
-                <TextBlock x:Name="PlaylistStatus" DockPanel.Dock="Top" Foreground="DimGray"
-                           MinHeight="20" Margin="0,0,0,8" TextWrapping="Wrap" />
+            <!-- Műsor: mi látszik most, és a versszakok -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                <TextBlock x:Name="BlackoutBanner" DockPanel.Dock="Top" Visibility="Collapsed"
-                           Foreground="#FF5252" FontWeight="Bold" FontSize="16" Margin="0,0,0,6"
-                           Text="● ELSÖTÉTÍTVE – a vetítő most fekete (B: folytatás)" />
-
-                <!-- Előnézet: kicsinyített élő kép a vetítőről, és a következő lépés szövege -->
-                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <GroupBox Header="Most látszik (élő)">
-                        <Border Height="112" Background="Black" BorderBrush="Gray" BorderThickness="1"
-                                ToolTip="A vetítőablak kicsinyített képe">
-                            <Viewbox Stretch="Uniform">
-                                <Grid x:Name="MiniScreen" Width="1280" Height="720" Background="Black">
-                                    <ctl:FitTextControl x:Name="MiniText" />
-                                    <Image x:Name="MiniImage" Stretch="Uniform" Visibility="Collapsed" />
-                                    <TextBlock x:Name="MiniVideoLabel" Visibility="Collapsed" Foreground="White"
-                                               FontSize="64" TextWrapping="Wrap" TextAlignment="Center"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="60" />
-                                    <Grid x:Name="MiniBlackout" Background="Black" Visibility="Collapsed">
-                                        <TextBlock Text="ELSÖTÉTÍTVE" Foreground="#9B2C2C" FontSize="96" FontWeight="Bold"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Grid>
-                                </Grid>
-                            </Viewbox>
-                        </Border>
-                    </GroupBox>
-                    <GroupBox x:Name="NextPreviewBox" Grid.Column="2" Header="Következő">
-                        <ScrollViewer Height="112" VerticalScrollBarVisibility="Auto">
-                            <TextBlock x:Name="NextPreviewText" TextWrapping="Wrap" FontSize="16" Margin="4" />
-                        </ScrollViewer>
-                    </GroupBox>
-                </Grid>
-
-                <!-- Léptetés -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                    <TextBlock x:Name="NoticeText" Foreground="Firebrick" MinHeight="20" Margin="0,0,0,4" TextWrapping="Wrap" />
-
-                    <WrapPanel x:Name="MediaPanel" Visibility="Collapsed" Margin="0,0,0,8">
-                        <TextBlock Text="Videó:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
-                        <Button Content="▶ Lejátszás" Click="MediaPlay_Click" />
-                        <Button Content="⏸ Szünet" Click="MediaPause_Click" />
-                        <Button Content="⏮ Elölről" Click="MediaRestart_Click" />
-                        <Button x:Name="MuteButton" Content="🔊 Némítás" Click="MuteToggle_Click" />
-                        <TextBlock Text="Hangerő:" VerticalAlignment="Center" Margin="4,0,6,0" />
-                        <Slider x:Name="VolumeSlider" Width="140" Minimum="0" Maximum="100"
-                                TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                                VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" />
-                        <TextBlock x:Name="VolumeValue" Width="48" Margin="6,0,0,0" VerticalAlignment="Center" />
-                    </WrapPanel>
-
-                    <Grid Margin="0,0,0,8">
+                <Border Grid.Row="0" Style="{StaticResource Card}">
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="18" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="PrevVerseButton" Style="{StaticResource BigNavButton}"
-                                Content="‹  Előző versszak" Click="PrevVerse_Click" />
-                        <Button x:Name="NextVerseButton" Grid.Column="1" Style="{StaticResource BigNavButton}"
-                                Margin="0" Content="Következő versszak  ›" Click="NextVerse_Click" />
-                    </Grid>
-                    <Button x:Name="BlackoutButton" Content="⬛ Elsötétítés (B)" Click="Blackout_Click"
-                            HorizontalAlignment="Stretch" Height="40" FontWeight="SemiBold" Margin="0,0,0,8" />
-                    <WrapPanel>
-                        <Button x:Name="PrevItemButton" Content="⏮ Előző elem" ToolTip="Előző énekrendi elem" Click="PrevItem_Click" />
-                        <Button x:Name="NextItemButton" Content="Következő elem ⏭" ToolTip="Következő énekrendi elem" Click="NextItem_Click" />
-                        <Button x:Name="PrevHymnButton" Content="« Előző ének" Click="PrevHymn_Click" />
-                        <Button x:Name="NextHymnButton" Content="Következő ének »" Click="NextHymn_Click" />
-                    </WrapPanel>
-                    <TextBlock Foreground="Gray" Margin="0,4,0,0"
-                               Text="PageUp / PageDown: előző / következő versszak. Az „elem” az énekrendre, az „ének” az énekfájl listájára vonatkozik." />
-                </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Most látszik (élő)" Style="{StaticResource Caption}" Margin="0,0,0,6" />
+                            <Border Height="150" Background="Black" BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1" ToolTip="A vetítőablak kicsinyített képe">
+                                <Viewbox Stretch="Uniform">
+                                    <Grid x:Name="MiniScreen" Width="1280" Height="720" Background="Black">
+                                        <ctl:FitTextControl x:Name="MiniText" />
+                                        <Image x:Name="MiniImage" Stretch="Uniform" Visibility="Collapsed" />
+                                        <TextBlock x:Name="MiniVideoLabel" Visibility="Collapsed" Foreground="White"
+                                                   FontSize="64" TextWrapping="Wrap" TextAlignment="Center"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="60" />
+                                        <Grid x:Name="MiniBlackout" Background="Black" Visibility="Collapsed">
+                                            <TextBlock Text="ELSÖTÉTÍTVE" Foreground="#9B2C2C" FontSize="96" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Grid>
+                                </Viewbox>
+                            </Border>
+                        </StackPanel>
 
-                <GroupBox Header="Versszakok (kattintással a vetítés is vált)">
-                    <ListBox x:Name="VerseList" HorizontalContentAlignment="Stretch"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.CanContentScroll="False"
-                             SelectionChanged="VerseList_SelectionChanged">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="2,4">
-                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="StatusLabel" FontSize="22" FontWeight="Bold" TextWrapping="Wrap"
+                                       Text="Nincs kiválasztott ének" />
+                            <TextBlock x:Name="PositionText" FontSize="15" FontWeight="SemiBold" MinHeight="22"
+                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock x:Name="PlaylistStatus" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <Border x:Name="BlackoutBanner" Visibility="Collapsed" Margin="0,10,0,0" Padding="10,5"
+                                    CornerRadius="6" Background="#33C62828" BorderBrush="#C62828" BorderThickness="1">
+                                <TextBlock Text="●  ELSÖTÉTÍTVE – a vetítő most fekete (B: folytatás)"
+                                           Foreground="#FF6B6B" FontWeight="Bold" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,10,0,0" MinHeight="120">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,0,0,8"
+                                   Text="Versszakok – kattintásra a vetítés is vált" />
+                        <ListBox x:Name="VerseList" HorizontalContentAlignment="Stretch"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.CanContentScroll="False"
+                                 SelectionChanged="VerseList_SelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2,4">
+                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- Vezérlés: léptetés, elsötétítés, videó + következő lépés -->
+            <Grid Grid.Column="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="NoticeText" Foreground="Firebrick" MinHeight="20" Margin="0,0,0,8" TextWrapping="Wrap" />
+
+                        <WrapPanel x:Name="MediaPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                            <TextBlock Text="Videó:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+                            <Button Style="{StaticResource SmallButton}" Content="▶ Lejátszás" Click="MediaPlay_Click" />
+                            <Button Style="{StaticResource SmallButton}" Content="⏸ Szünet" Click="MediaPause_Click" />
+                            <Button Style="{StaticResource SmallButton}" Content="⏮ Elölről" Click="MediaRestart_Click" />
+                            <Button x:Name="MuteButton" Style="{StaticResource SmallButton}" Content="🔊 Némítás" Click="MuteToggle_Click" />
+                            <TextBlock Text="Hangerő:" VerticalAlignment="Center" Margin="4,0,6,0" />
+                            <Slider x:Name="VolumeSlider" Width="130" Minimum="0" Maximum="100"
+                                    TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" />
+                            <TextBlock x:Name="VolumeValue" Width="44" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </WrapPanel>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1.5*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="PrevVerseButton" Style="{StaticResource BigNavButton}" Click="PrevVerse_Click">
+                                <StackPanel>
+                                    <TextBlock Text="‹  Előző" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" />
+                                    <TextBlock Text="versszak" FontSize="12" HorizontalAlignment="Center" Opacity="0.75" />
                                 </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </GroupBox>
-            </DockPanel>
+                            </Button>
+                            <Button x:Name="NextVerseButton" Grid.Column="1" Style="{StaticResource BigPrimaryButton}"
+                                    Margin="0" Click="NextVerse_Click">
+                                <StackPanel>
+                                    <TextBlock Text="Következő  ›" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" />
+                                    <TextBlock Text="versszak" FontSize="12" HorizontalAlignment="Center" Opacity="0.85" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <Button x:Name="BlackoutButton" Style="{StaticResource SecondaryButton}" Content="⬛ Elsötétítés (B)"
+                                Click="Blackout_Click" HorizontalAlignment="Stretch" Height="40" FontWeight="SemiBold"
+                                Margin="0,0,0,10" />
+
+                        <UniformGrid Columns="2">
+                            <Button x:Name="PrevItemButton" Content="⏮ Előző elem" ToolTip="Előző énekrendi elem" Margin="0,0,8,8" Click="PrevItem_Click" />
+                            <Button x:Name="NextItemButton" Content="Következő elem ⏭" ToolTip="Következő énekrendi elem" Margin="0,0,0,8" Click="NextItem_Click" />
+                            <Button x:Name="PrevHymnButton" Content="« Előző ének" ToolTip="Előző ének az énekfájl listájában" Margin="0,0,8,0" Click="PrevHymn_Click" />
+                            <Button x:Name="NextHymnButton" Content="Következő ének »" ToolTip="Következő ének az énekfájl listájában" Margin="0" Click="NextHymn_Click" />
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,10,0,0">
+                    <DockPanel>
+                        <TextBlock x:Name="NextPreviewBox" DockPanel.Dock="Top" Style="{StaticResource Caption}"
+                                   Margin="0,0,0,8" Text="Következő" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="NextPreviewText" TextWrapping="Wrap" FontSize="16" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- Beállítások: a jobb oldalon kicsúszó panel (a ⚙ gombbal nyitható) -->
+            <Border x:Name="SettingsPanel" Grid.Column="2" Grid.ColumnSpan="3" Panel.ZIndex="10"
+                    Style="{StaticResource Card}" HorizontalAlignment="Right" Width="420" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,6,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="✕" ToolTip="Bezárás" Padding="10,4" Margin="0"
+                                    Click="CloseSettings_Click" />
+                            <TextBlock Text="Beállítások" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <TextBlock Text="Énekfájl formátuma" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="Sorok elválasztója" Style="{StaticResource Caption}" />
+                        <TextBox x:Name="LineSepBox" Margin="0,2,0,8" />
+                        <TextBlock Text="Versszakok elválasztója" Style="{StaticResource Caption}" />
+                        <TextBox x:Name="VerseSepBox" Margin="0,2,0,8" />
+                        <TextBlock Text="Énekek elválasztója" Style="{StaticResource Caption}" />
+                        <TextBox x:Name="SongSepBox" Margin="0,2,0,10" />
+                        <WrapPanel>
+                            <Button Content="Alkalmaz és újratöltés" Click="ApplySeparators_Click" />
+                            <Button Content="Alapértelmezett" Click="ResetSeparators_Click" />
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="Escape-jelek az elválasztókban: \n (új sor), \t (tabulátor), \\ (visszaper), \u00A7 (Unicode-karakter, itt a § jel)." />
+
+                        <TextBlock Text="Vetítés megjelenése" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="Betűtípus" Style="{StaticResource Caption}" />
+                        <ComboBox x:Name="FontBox" Margin="0,2,0,10" HorizontalAlignment="Stretch"
+                                  SelectionChanged="FontBox_SelectionChanged" />
+                        <TextBlock Text="Legnagyobb betűméret" Style="{StaticResource Caption}" />
+                        <DockPanel Margin="0,2,0,10">
+                            <TextBlock x:Name="FontSizeValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
+                                       VerticalAlignment="Center" />
+                            <Slider x:Name="FontSizeSlider" Minimum="20" Maximum="600" TickFrequency="5"
+                                    IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                    ValueChanged="FontSizeSlider_ValueChanged" />
+                        </DockPanel>
+
+                        <TextBlock Text="Szövegszín" Style="{StaticResource Caption}" />
+                        <Grid Margin="0,2,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="88" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="TextColorBox" DisplayMemberPath="Name" HorizontalAlignment="Stretch"
+                                      SelectionChanged="TextColorBox_SelectionChanged" />
+                            <TextBox x:Name="TextColorHex" Grid.Column="1" Margin="6,0,0,0" MaxLength="7"
+                                     TextChanged="TextColorHex_TextChanged" LostFocus="TextColorHex_LostFocus" />
+                            <Border x:Name="TextSwatch" Grid.Column="2" Width="24" Height="24" Margin="6,0,0,0"
+                                    CornerRadius="4" BorderBrush="Gray" BorderThickness="1" />
+                        </Grid>
+
+                        <TextBlock Text="Háttérszín" Style="{StaticResource Caption}" />
+                        <Grid Margin="0,2,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="88" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="BackgroundColorBox" DisplayMemberPath="Name" HorizontalAlignment="Stretch"
+                                      SelectionChanged="BackgroundColorBox_SelectionChanged" />
+                            <TextBox x:Name="BackgroundColorHex" Grid.Column="1" Margin="6,0,0,0" MaxLength="7"
+                                     TextChanged="BackgroundColorHex_TextChanged" LostFocus="BackgroundColorHex_LostFocus" />
+                            <Border x:Name="BackgroundSwatch" Grid.Column="2" Width="24" Height="24" Margin="6,0,0,0"
+                                    CornerRadius="4" BorderBrush="Gray" BorderThickness="1" />
+                        </Grid>
+                        <Button Content="Alapszínek" Click="ResetColors_Click" HorizontalAlignment="Left" />
+
+                        <TextBlock Text="Kezelőfelület" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="Megjelenés" Style="{StaticResource Caption}" />
+                        <ComboBox x:Name="ThemeBox" Margin="0,2,0,0" HorizontalAlignment="Stretch"
+                                  SelectionChanged="ThemeBox_SelectionChanged" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
         </Grid>
 
-        <!-- Vetítés: kijelző, indítás, teljes képernyő -->
-        <GroupBox Grid.Row="2" Header="Vetítés" Margin="0,10,0,0">
-            <StackPanel Margin="8">
-                <WrapPanel>
-                    <TextBlock Text="Vetítés kijelzője:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <ComboBox x:Name="DisplayBox" Width="260" Margin="0,0,8,0" DisplayMemberPath="Label"
-                              SelectionChanged="DisplayBox_SelectionChanged" />
-                    <Button Content="Kijelzők frissítése" Click="RefreshDisplays_Click" />
-                    <Button x:Name="StartButton" Content="Vetítés indítása" Click="StartProjection_Click" FontWeight="Bold" />
-                    <Button x:Name="CloseProjButton" Content="Vetítés bezárása" Click="CloseProjection_Click" />
-                    <Button x:Name="FullScreenButton" Content="Teljes képernyő" Click="FullScreen_Click" />
-                    <CheckBox x:Name="StartFullScreenCheck" Content="Induláskor teljes képernyőn"
-                              VerticalAlignment="Center" />
-                </WrapPanel>
-                <TextBlock x:Name="DisplayHint" Foreground="Gray" TextWrapping="Wrap" Margin="0,6,0,0" />
-            </StackPanel>
-        </GroupBox>
-
-        <!-- Beállítások -->
-        <Expander Grid.Row="3" Header="Beállítások (elválasztók, betűtípus, betűméret, színek, megjelenés)" Margin="0,10,0,0">
-            <StackPanel Margin="8">
-                <WrapPanel Margin="0,0,0,4">
-                    <TextBlock Text="Sorok elválasztója:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox x:Name="LineSepBox" Width="70" Margin="0,0,14,0" />
-                    <TextBlock Text="Versszakoké:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox x:Name="VerseSepBox" Width="70" Margin="0,0,14,0" />
-                    <TextBlock Text="Énekeké:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox x:Name="SongSepBox" Width="70" Margin="0,0,14,0" />
-                    <Button Content="Alkalmaz és újratöltés" Click="ApplySeparators_Click" />
-                    <Button Content="Alapértelmezett" Click="ResetSeparators_Click" />
-                </WrapPanel>
-                <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,8"
-                           Text="Escape-jelek az elválasztókban: \n (új sor), \t (tabulátor), \\ (visszaper), \u00A7 (Unicode-karakter, itt a § jel)." />
-
-                <WrapPanel>
-                    <TextBlock Text="Betűtípus:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <ComboBox x:Name="FontBox" Width="220" Margin="0,0,14,0" SelectionChanged="FontBox_SelectionChanged" />
-                    <TextBlock Text="Legnagyobb betűméret:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <Slider x:Name="FontSizeSlider" Width="200" Minimum="20" Maximum="600"
-                            TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                            ValueChanged="FontSizeSlider_ValueChanged" />
-                    <TextBlock x:Name="FontSizeValue" Width="40" Margin="6,0,0,0" VerticalAlignment="Center" />
-                    <TextBlock Text="Megjelenés:" VerticalAlignment="Center" Margin="14,0,4,0" />
-                    <ComboBox x:Name="ThemeBox" Width="150" SelectionChanged="ThemeBox_SelectionChanged" />
-                </WrapPanel>
-
-                <WrapPanel Margin="0,8,0,0">
-                    <TextBlock Text="Szövegszín:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <ComboBox x:Name="TextColorBox" Width="130" DisplayMemberPath="Name"
-                              SelectionChanged="TextColorBox_SelectionChanged" />
-                    <TextBox x:Name="TextColorHex" Width="76" Margin="6,0,0,0" MaxLength="7"
-                             TextChanged="TextColorHex_TextChanged" LostFocus="TextColorHex_LostFocus" />
-                    <Border x:Name="TextSwatch" Width="22" Height="22" Margin="6,0,18,0"
-                            BorderBrush="Gray" BorderThickness="1" />
-
-                    <TextBlock Text="Háttérszín:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <ComboBox x:Name="BackgroundColorBox" Width="130" DisplayMemberPath="Name"
-                              SelectionChanged="BackgroundColorBox_SelectionChanged" />
-                    <TextBox x:Name="BackgroundColorHex" Width="76" Margin="6,0,0,0" MaxLength="7"
-                             TextChanged="BackgroundColorHex_TextChanged" LostFocus="BackgroundColorHex_LostFocus" />
-                    <Border x:Name="BackgroundSwatch" Width="22" Height="22" Margin="6,0,18,0"
-                            BorderBrush="Gray" BorderThickness="1" />
-
-                    <Button Content="Alapszínek" Click="ResetColors_Click" />
-                </WrapPanel>
-            </StackPanel>
-        </Expander>
-
-        <!-- Állapotsor -->
-        <DockPanel Grid.Row="4" Margin="0,8,0,0">
+        <!-- ===== Állapotsor ===== -->
+        <DockPanel Grid.Row="3" Margin="4,10,4,0">
             <Button x:Name="IssuesButton" DockPanel.Dock="Right" Content="Üzenetek megtekintése…"
                     Visibility="Collapsed" Margin="0" Click="Issues_Click" />
-            <TextBlock x:Name="MessageText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="MessageText" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
         </DockPanel>
     </Grid>
 </Window>

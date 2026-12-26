@@ -57,6 +57,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // Kisebb képernyőn (pl. 1366×768) az ablak ne lógjon ki a munkaterületről.
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width - 16);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 16);
+
         LineSepBox.Text = _settings.LineSeparator;
         VerseSepBox.Text = _settings.VerseSeparator;
         SongSepBox.Text = _settings.SongSeparator;
@@ -420,6 +424,16 @@ public partial class MainWindow : Window
     private void MediaPause_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Pause);
     private void MediaRestart_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Restart);
 
+    // ---------- Beállításpanel ----------
+
+    private void ToggleSettings_Click(object sender, RoutedEventArgs e)
+        => SettingsPanel.Visibility = SettingsPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+
+    private void CloseSettings_Click(object sender, RoutedEventArgs e)
+        => SettingsPanel.Visibility = Visibility.Collapsed;
+
     // ---------- Élő előnézet ----------
 
     /// <summary>
@@ -589,12 +603,13 @@ public partial class MainWindow : Window
         PlaylistStatus.Text = _session.PlaylistStatusText;
 
         PreviewInfo nxt = _session.NextPreview;
-        NextPreviewBox.Header = nxt.Label;
+        NextPreviewBox.Text = nxt.Label;
         NextPreviewText.Text = nxt.Text;
 
         bool blackout = _session.IsBlackout;
         BlackoutBanner.Visibility = blackout ? Visibility.Visible : Visibility.Collapsed;
         BlackoutButton.Content = blackout ? "▶ Folytatás – a vetítő visszakapcsolása (B)" : "⬛ Elsötétítés (B)";
+        BlackoutButton.Style = (Style)FindResource(blackout ? "DangerButton" : "SecondaryButton");
 
         UpdateMiniPreview();
         MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
@@ -958,6 +973,9 @@ public partial class MainWindow : Window
         DisplayHint.Text = _displays.Count > 1
             ? $"{_displays.Count} kijelző csatlakozik. A vetítés a kiválasztott kijelzőn jelenik meg; a kezelőablak a saját kijelzőjén marad."
             : "Csak egy kijelző érzékelhető. Teljes képernyős vetítésnél a vetítőablak eltakarhatja ezt az ablakot: Alt+Tab-bal válthat vissza, a vetítésen pedig a nyílbillentyűk és a PageUp/PageDown is működnek.";
+
+        // Több kijelzőnél nincs mit magyarázni, a sor ilyenkor eltűnik (helyet spórol).
+        DisplayHint.Visibility = _displays.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Alapértelmezett kijelző: az első, amelyiken nem a kezelőablak van (tipikusan a projektor).</summary>

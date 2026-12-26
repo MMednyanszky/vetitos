@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace HymnProjector.Services;
@@ -21,6 +22,36 @@ public static class ThemeService
         {
             // Ha a téma nem alkalmazható, a klasszikus megjelenés marad.
         }
+
+        ApplyPalette(IsDark(theme));
+    }
+
+    /// <summary>
+    /// A kezelőfelület saját színei (kártyák, akcentszín, halvány szöveg). Az ablakok DynamicResource-szal
+    /// használják őket, ezért témaváltáskor azonnal frissülnek.
+    /// </summary>
+    private static void ApplyPalette(bool dark)
+    {
+        try
+        {
+            ResourceDictionary res = Application.Current.Resources;
+            res["CardBrush"] = Solid(dark ? "#2B2B30" : "#FFFFFF");
+            res["CardBorderBrush"] = Solid(dark ? "#3C3C43" : "#E1E1E6");
+            res["MutedTextBrush"] = Solid(dark ? "#A8A8B3" : "#5B6068");
+            res["AccentBrush"] = Solid(dark ? "#3B82F6" : "#0F62FE");
+            res["DangerBrush"] = Solid("#C62828");
+        }
+        catch
+        {
+            // A kezelőfelület ilyenkor az alapértelmezett színeket használja.
+        }
+    }
+
+    private static SolidColorBrush Solid(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>Igaz, ha a kiválasztott téma sötét (a „rendszer szerinti" a Windows beállítását követi).</summary>

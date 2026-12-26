@@ -64,7 +64,7 @@ A teljes minta a `sample\enekek.txt` fájlban található.
 
 ### Más elválasztók beállítása
 
-Nyisd le a főablak alján a **Beállítások** szakaszt, írd át a három elválasztót (sor, versszak, ének), majd kattints az **Alkalmaz és újratöltés** gombra. A program ellenőrzi az értékeket, újraolvassa a fájlt, és elmenti a beállítást. Az **Alapértelmezett** gomb visszaállítja a `/`, `|`, `#` értékeket.
+Kattints a fejléc **⚙ Beállítások** gombjára, és az **Énekfájl formátuma** részen írd át a három elválasztót (sor, versszak, ének), majd kattints az **Alkalmaz és újratöltés** gombra. A program ellenőrzi az értékeket, újraolvassa a fájlt, és elmenti a beállítást. Az **Alapértelmezett** gomb visszaállítja a `/`, `|`, `#` értékeket.
 
 - Az elválasztó több karakteres is lehet (pl. `###`, `§§`).
 - Escape-jelek: `\n` (új sor), `\t` (tabulátor), `\\` (visszaper), `\u00A7` (Unicode-karakter, itt a `§`).

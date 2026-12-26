@@ -12,6 +12,10 @@ Az énekek egy UTF-8 kódolású szövegfájlból töltődnek be, a vetítés fe
 - Betűtípus és legnagyobb betűméret állítható
 - Előző / következő versszak gombok és billentyűk
 - Énekrend: énekek, képek és videók előre összeállított, mentett sorrendje
+- Elsötétítés: egy gombbal (vagy a B billentyűvel) fekete réteg kerül a vetítőre, újabb megnyomásra ugyanott folytatódik
+- Élő előnézet a kezelőablakban: kicsinyített kép a vetítőről, mellette a következő lépés szövege
+- Videó hangereje és némítása a kezelőablakból
+- Sötét/világos kezelőfelület, a vetítés szöveg- és háttérszíne állítható
 - Hibás fájl esetén érthető magyar hibaüzenet, az alkalmazás nem omlik össze
 
 ## Gyors használat
@@ -101,7 +105,12 @@ A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920
 ### Képek és videók
 
 - **Kép:** a vetítőablak arányosan kifeszíti, fekete háttéren. Támogatott: JPG, PNG, BMP, GIF, TIFF. A telefonnal készült, EXIF-tájolású fotókat a program nem forgatja automatikusan, ezeket előre forgasd el.
-- **Videó:** automatikusan elindul. A kezelőablakban Lejátszás, Szünet és Elölről gomb jelenik meg. Javasolt formátum: **MP4 (H.264 kép, AAC hang)**. A lejátszás a Windows beépített kodekjeit használja; a „Windows N" kiadásokon a Media Feature Pack szükséges. A videó teljes hangerővel szól, a hangot a Windows hangerejével állítsd. A videó végén az utolsó kép marad a vetítőn, és nem lép magától tovább.
+- **Videó:** automatikusan elindul. A kezelőablakban Lejátszás, Szünet és Elölről gomb jelenik meg. Javasolt formátum: **MP4 (H.264 kép, AAC hang)**. A lejátszás a Windows beépített kodekjeit használja; a „Windows N" kiadásokon a Media Feature Pack szükséges. A kezelőablakban hangerőcsúszka és némítás gomb is van; a hangerőt a program megjegyzi, a némítás induláskor mindig ki van kapcsolva. A csúszka csak a program videólejátszóját érinti, a Windows saját hangerejétől független. A videó végén az utolsó kép marad a vetítőn, és nem lép magától tovább.
+
+## Elsötétítés és előnézet
+
+- **Elsötétítés:** a kezelőablak **Elsötétítés (B)** gombja vagy a **B** billentyű fekete réteget tesz a vetítőablakra, a háttérszíntől függetlenül. Újabb megnyomásra a vetítés ugyanott folytatódik. Videónál a lejátszás is szünetel, és a visszakapcsoláskor csak akkor indul újra, ha előtte is játszott. Elsötétítés alatt is lehet versszakot vagy elemet váltani: a változás a visszakapcsoláskor válik láthatóvá. Az elsötétítést a kezelőablak piros felirata jelzi.
+- **Előnézet:** a kezelőablakban a **Most látszik (élő)** mező a vetítőablak kicsinyített képe: ugyanazzal a betűtípussal, színekkel, sortöréssel és elsötétítéssel, mint a vásznon, a vetítőablak tényleges méretén renderelve. Képnél a kép látszik, videónál felirat (nem mozgókép, hogy gyenge gépen se terhelje a programot). A **Következő** mező azt mutatja, ami a „Következő versszak” lépésre jelenne meg; az ének végén, ha az automatikus továbblépés be van kapcsolva, a következő énekrendi elem látszik. Az előnézet a vetítőablak megnyitása nélkül is működik, ilyenkor a kiválasztott kijelző méretével számol.
 
 ## Billentyűk
 
@@ -112,6 +121,7 @@ A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920
 | →, ↓, PageDown, Szóköz, Enter | Következő versszak |
 | ←, ↑, PageUp, Backspace | Előző versszak |
 | Home / End | Első / utolsó versszak |
+| B | Elsötétítés be/ki |
 | Esc | Kilépés a teljes képernyőből |
 
 **Kezelőablak:**
@@ -119,6 +129,7 @@ A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920
 | Billentyű | Művelet |
 |---|---|
 | PageDown / PageUp | Következő / előző versszak |
+| B | Elsötétítés be/ki (szövegmezőbe gépelés közben nem működik) |
 | Ctrl+O | Énekfájl megnyitása |
 | Delete (az énekrend listában) | Kijelölt elem törlése |
 

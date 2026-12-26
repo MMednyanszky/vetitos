@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using HymnProjector.Models;
 using HymnProjector.Services;
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
     private string? _lastMediaDir;
     private bool _playlistDirty;
     private Hymn? _verseListOwner;
+    private string? _miniImageKey;   // melyik képet töltöttük be az élő előnézetbe
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
     private Brush _boundaryBrush = Brushes.DarkOrange;
@@ -68,6 +70,8 @@ public partial class MainWindow : Window
         FontSizeValue.Text = $"{_settings.MaxFontSize:0}";
         StartFullScreenCheck.IsChecked = _settings.StartFullScreen;
         AutoAdvanceCheck.IsChecked = _settings.AutoAdvance;
+        VolumeSlider.Value = _settings.VideoVolume;
+        VolumeValue.Text = $"{_settings.VideoVolume:0}%";
         ThemeBox.ItemsSource = new[] { "Sötét", "Világos", "Rendszer szerinti" };
         int themeIndex = Array.IndexOf(ThemeKeys, _settings.Theme);
         ThemeBox.SelectedIndex = themeIndex < 0 ? 0 : themeIndex;
@@ -75,8 +79,11 @@ public partial class MainWindow : Window
 
         _session.SetAppearance(FontBox.SelectedItem as string ?? "Segoe UI", _settings.MaxFontSize);
         _session.SetAutoAdvance(_settings.AutoAdvance);
+        _session.SetVolume(_settings.VideoVolume / 100.0);
+        UpdateMuteButton();
         InitColorControls();
         _session.Changed += RefreshFromSession;
+        _session.AppearanceChanged += UpdateMiniPreview;
         _session.PlaylistChanged += RecheckMissing;
         _session.Notice += msg => NoticeText.Text = msg;
 
@@ -413,6 +420,114 @@ public partial class MainWindow : Window
     private void MediaPause_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Pause);
     private void MediaRestart_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Restart);
 
+    // ---------- Élő előnézet ----------
+
+    /// <summary>
+    /// A vetítőablak kicsinyített képe. A tartalmat a vetítőablak tényleges méretén (nyitott vetítésnél),
+    /// egyébként a kiválasztott kijelző méretén rendereli, majd lekicsinyíti, így a sortörések és a
+    /// betűméret megegyeznek azzal, ami a vásznon látszik. Videónál felirat látszik, nem mozgókép.
+    /// </summary>
+    private void UpdateMiniPreview()
+    {
+        // 1) A vetítés logikai mérete (DIP).
+        double w = 1280, h = 720;
+        if (_projection != null && _projection.ContentSize is { Width: > 50, Height: > 50 } cs)
+        {
+            w = cs.Width;
+            h = cs.Height;
+        }
+        else if (DisplayBox.SelectedItem is DisplayInfo d && d.Width > 0 && d.Height > 0)
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            w = d.Width / dpi.DpiScaleX;
+            h = d.Height / dpi.DpiScaleY;
+        }
+        if (MiniScreen.Width != w) MiniScreen.Width = w;
+        if (MiniScreen.Height != h) MiniScreen.Height = h;
+
+        // 2) Háttér és szöveg ugyanazokkal a beállításokkal, mint a vetítőablakban.
+        var background = new SolidColorBrush(_session.BackgroundColor);
+        background.Freeze();
+        MiniScreen.Background = background;
+
+        ContentType type = _session.CurrentContent;
+        bool showText = type is ContentType.Verse or ContentType.None;
+        MiniText.Visibility = showText ? Visibility.Visible : Visibility.Collapsed;
+        MiniText.FontFamilyName = _session.FontFamilyName;
+        MiniText.MaxFontSize = _session.MaxFontSize;
+        MiniText.TextColor = _session.TextColor;
+        MiniText.BackgroundColor = _session.BackgroundColor;
+        MiniText.Text = showText ? _session.CurrentVerseText : "";
+
+        // 3) Kép: csak új tartalomnál töltjük be.
+        string? path = _session.CurrentMediaPath;
+        if (type == ContentType.Image && !string.IsNullOrEmpty(path))
+        {
+            string key = path + "|" + _session.ContentVersion;
+            if (key != _miniImageKey)
+            {
+                _miniImageKey = key;
+                MiniImage.Source = LoadMiniImage(path);
+            }
+            MiniImage.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            MiniImage.Visibility = Visibility.Collapsed;
+            if (_miniImageKey != null)
+            {
+                MiniImage.Source = null;
+                _miniImageKey = null;
+            }
+        }
+
+        // 4) Videó: felirat; elsötétítés: fekete réteg.
+        bool video = type == ContentType.Video;
+        MiniVideoLabel.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+        if (video) MiniVideoLabel.Text = "🎬  Videó: " + Path.GetFileName(path ?? "");
+        MiniBlackout.Visibility = _session.IsBlackout ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static BitmapImage? LoadMiniImage(string path)
+    {
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;   // a fájl nem marad zárolva
+            bmp.DecodePixelWidth = 800;                   // az előnézethez elég kis felbontás
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;   // a vetítőablak jelzi a hibát, az előnézet csak üres marad
+        }
+    }
+
+    // ---------- Elsötétítés, hangerő ----------
+
+    private void Blackout_Click(object sender, RoutedEventArgs e) => _session.ToggleBlackout();
+
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppress) return;
+        VolumeValue.Text = $"{e.NewValue:0}%";
+        _settings.VideoVolume = e.NewValue;
+        _session.SetVolume(e.NewValue / 100.0);
+    }
+
+    private void MuteToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _session.SetMuted(!_session.IsMuted);
+        UpdateMuteButton();
+    }
+
+    private void UpdateMuteButton()
+        => MuteButton.Content = _session.IsMuted ? "🔇 Hang bekapcsolása" : "🔊 Némítás";
+
     private void GotoBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         => e.Handled = !e.Text.All(char.IsAsciiDigit);
 
@@ -472,6 +587,16 @@ public partial class MainWindow : Window
         PositionText.Text = _session.PositionText;
         PositionText.Foreground = _boundaryBrush;
         PlaylistStatus.Text = _session.PlaylistStatusText;
+
+        PreviewInfo nxt = _session.NextPreview;
+        NextPreviewBox.Header = nxt.Label;
+        NextPreviewText.Text = nxt.Text;
+
+        bool blackout = _session.IsBlackout;
+        BlackoutBanner.Visibility = blackout ? Visibility.Visible : Visibility.Collapsed;
+        BlackoutButton.Content = blackout ? "▶ Folytatás – a vetítő visszakapcsolása (B)" : "⬛ Elsötétítés (B)";
+
+        UpdateMiniPreview();
         MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
 
         PrevVerseButton.IsEnabled = _session.CanPrevVerse;
@@ -855,6 +980,7 @@ public partial class MainWindow : Window
         if (_suppress || DisplayBox.SelectedItem is not DisplayInfo d) return;
         _settings.ProjectionDisplay = d.DeviceName;
         _projection?.MoveToDisplay(d, TopmostFor(d));   // nyitott vetítés azonnal átkerül az új kijelzőre
+        UpdateMiniPreview();
     }
 
     // ---------- Vetítés ----------
@@ -873,7 +999,8 @@ public partial class MainWindow : Window
         try
         {
             _projection = new ProjectionWindow(_session);
-            _projection.Closed += (_, _) => { _projection = null; UpdateProjectionButtons(); };
+            _projection.Closed += (_, _) => { _projection = null; UpdateProjectionButtons(); UpdateMiniPreview(); };
+            _projection.ContentSizeChanged += UpdateMiniPreview;
             _projection.FullScreenChanged += UpdateProjectionButtons;
             _projection.Show();                       // ShowActivated=False: a kezelőablak megtartja a fókuszt
 
@@ -881,6 +1008,7 @@ public partial class MainWindow : Window
             else _projection.MoveToDisplay(display, false);
 
             UpdateProjectionButtons();
+            UpdateMiniPreview();
         }
         catch (Exception ex)
         {
@@ -928,6 +1056,13 @@ public partial class MainWindow : Window
             return;
         }
         if (Keyboard.FocusedElement is TextBox) return;
+
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            _session.ToggleBlackout();
+            e.Handled = true;
+            return;
+        }
 
         if (e.Key == Key.PageDown) { _session.NextVerse(); e.Handled = true; }
         else if (e.Key == Key.PageUp) { _session.PrevVerse(); e.Handled = true; }

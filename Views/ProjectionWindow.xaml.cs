@@ -17,8 +17,6 @@ public partial class ProjectionWindow : Window
     private PixelRect? _windowedBounds;   // az ablakos állapot helye (pixel), a visszaálláshoz
     private ContentType _shownType = ContentType.None;
     private int _shownVersion = -1;
-    private bool _videoWantsPlay;   // a kezelő szándéka: lejátszás (igaz) vagy szünet (hamis)
-    private bool _videoRunning;     // amit a lejátszótól utoljára kértünk
 
     public bool IsFullScreen { get; private set; }
     public event Action? FullScreenChanged;
@@ -32,16 +30,13 @@ public partial class ProjectionWindow : Window
         _session.Changed += Refresh;
         _session.AppearanceChanged += Refresh;
         _session.MediaCommandRequested += OnMediaCommand;
-        _session.AudioChanged += ApplyAudio;
         Closed += (_, _) =>
         {
             _session.Changed -= Refresh;
             _session.AppearanceChanged -= Refresh;
             _session.MediaCommandRequested -= OnMediaCommand;
-            _session.AudioChanged -= ApplyAudio;
             ClearMedia();
         };
-        ApplyAudio();
         Refresh();
     }
 
@@ -75,34 +70,6 @@ public partial class ProjectionWindow : Window
 
         _shownType = type;
         _shownVersion = _session.ContentVersion;
-
-        BlackoutLayer.Visibility = _session.IsBlackout ? Visibility.Visible : Visibility.Collapsed;
-        UpdatePlayback();
-    }
-
-    /// <summary>
-    /// A videó tényleges lejátszása: csak akkor fut, ha a kezelő nem szüneteltette ÉS nincs elsötétítés.
-    /// Elsötétítés megszűnésekor csak akkor indul újra, ha előtte is játszott.
-    /// </summary>
-    private void UpdatePlayback()
-    {
-        if (_shownType != ContentType.Video) return;
-
-        bool shouldRun = _videoWantsPlay && !_session.IsBlackout;
-        if (shouldRun == _videoRunning) return;
-
-        try
-        {
-            if (shouldRun) VideoView.Play(); else VideoView.Pause();
-            _videoRunning = shouldRun;
-        }
-        catch { /* a videó közben megszűnt */ }
-    }
-
-    private void ApplyAudio()
-    {
-        VideoView.Volume = _session.Volume;
-        VideoView.IsMuted = _session.IsMuted;
     }
 
     private void ShowMedia(ContentType type, string? path)
@@ -123,8 +90,7 @@ public partial class ProjectionWindow : Window
             {
                 VideoView.Visibility = Visibility.Visible;
                 VideoView.Source = new Uri(path, UriKind.Absolute);
-                _videoWantsPlay = true;    // az indítást az UpdatePlayback végzi (elsötétítés alatt nem indul el)
-                _videoRunning = false;
+                VideoView.Play();
             }
         }
         catch (Exception ex)
@@ -146,8 +112,6 @@ public partial class ProjectionWindow : Window
 
     private void ClearMedia()
     {
-        _videoWantsPlay = false;
-        _videoRunning = false;
         try
         {
             VideoView.Stop();
@@ -167,19 +131,12 @@ public partial class ProjectionWindow : Window
         {
             switch (command)
             {
-                case MediaCommand.Play: _videoWantsPlay = true; break;
-                case MediaCommand.Pause: _videoWantsPlay = false; break;
-                case MediaCommand.Restart: VideoView.Position = TimeSpan.Zero; _videoWantsPlay = true; break;
+                case MediaCommand.Play: VideoView.Play(); break;
+                case MediaCommand.Pause: VideoView.Pause(); break;
+                case MediaCommand.Restart: VideoView.Position = TimeSpan.Zero; VideoView.Play(); break;
             }
-            UpdatePlayback();
         }
         catch { /* a videó közben megszűnt */ }
-    }
-
-    private void Video_Ended(object sender, RoutedEventArgs e)
-    {
-        _videoWantsPlay = false;
-        _videoRunning = false;
     }
 
     private void Video_Failed(object sender, ExceptionRoutedEventArgs e)
@@ -264,9 +221,6 @@ public partial class ProjectionWindow : Window
             case Key.PageUp:
             case Key.Back:
                 _session.PrevVerse(); break;
-
-            case Key.B when Keyboard.Modifiers == ModifierKeys.None:
-                _session.ToggleBlackout(); break;
 
             case Key.Home: _session.GoToVerse(0); break;
             case Key.End: _session.GoToLastVerse(); break;

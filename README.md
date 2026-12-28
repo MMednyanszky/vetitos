@@ -83,6 +83,10 @@ Második sor
 ...
 ```
 
+## .enekfile szerkesztő
+
+- [**Vetitos-Editor**](https://github.com/MMednyanszky/vetitos-editor)
+
 ## Énekrend
 
 Az **Énekrend** fülön előre összeállíthatod a vetítés sorrendjét, például az előző napon.

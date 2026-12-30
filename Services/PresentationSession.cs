@@ -50,6 +50,19 @@ public sealed class PresentationSession
     public Color TextColor { get; private set; } = Colors.White;
     public Color BackgroundColor { get; private set; } = Colors.Black;
 
+    /// <summary>Háttérkép az énekszövegek mögött (null: nincs) és annak elsötétítése 0–0,9.</summary>
+    public ImageSource? BackgroundImage { get; private set; }
+    public double BackgroundDim { get; private set; } = 0.35;
+
+    /// <summary>A szöveg elmozdítása a vetítés szélességének/magasságának törtrészében (-0,5…0,5).</summary>
+    public double TextOffsetX { get; private set; }
+    public double TextOffsetY { get; private set; }
+
+    /// <summary>Páros vetítés: be van-e kapcsolva (csak énekrendi énekeknél érvényesül), és a másodlagos szöveg stílusa.</summary>
+    public bool DualEnabled { get; private set; }
+    public Color SecondaryColor { get; private set; } = Color.FromRgb(0xFF, 0xE6, 0x00);
+    public double SecondaryScale { get; private set; } = 0.7;
+
     /// <summary>Igaz, ha a vetítőablakra fekete réteg került (a mögötte lévő tartalom közben változhat).</summary>
     public bool IsBlackout { get; private set; }
 
@@ -60,6 +73,34 @@ public sealed class PresentationSession
     public ContentType CurrentContent => CurrentHymn != null ? ContentType.Verse : _media;
 
     public string CurrentVerseText => CurrentHymn?.Verses[VerseIndex].Text ?? "";
+
+    /// <summary>
+    /// A másodlagos szöveg a páros vetítéshez. Üres, ha a páros vetítés ki van kapcsolva, ha az ének nem az
+    /// énekrendből fut, vagy ha nincs párja az aktuális versszakhoz (pl. a páros ének rövidebb).
+    /// </summary>
+    public string CurrentSecondaryText
+    {
+        get
+        {
+            if (!DualEnabled || CurrentHymn == null || PlaylistIndex < 0 || PlaylistIndex >= _items.Count) return "";
+
+            PlaylistItem item = _items[PlaylistIndex];
+            if (item.Kind != PlaylistItemKind.Hymn) return "";
+
+            switch (item.Pairing)
+            {
+                case PairingMode.NextVerse:
+                    return VerseIndex + 1 < CurrentHymn.Verses.Count ? CurrentHymn.Verses[VerseIndex + 1].Text : "";
+
+                case PairingMode.Hymn:
+                    Hymn? pair = Hymns.FirstOrDefault(h => h.Number == item.PairNumber);
+                    return pair != null && VerseIndex < pair.Verses.Count ? pair.Verses[VerseIndex].Text : "";
+
+                default:
+                    return "";
+            }
+        }
+    }
 
     public string StatusText
     {
@@ -415,6 +456,43 @@ public sealed class PresentationSession
         MaxFontSize = Math.Clamp(maxFontSize, MinFontSizeLimit, MaxFontSizeLimit);
         AppearanceChanged?.Invoke();
     }
+    public void SetBackground(ImageSource? image, double dim)
+    {
+        BackgroundImage = image;
+        BackgroundDim = Math.Clamp(dim, 0, 0.9);
+        AppearanceChanged?.Invoke();
+    }
+
+    public void SetTextOffset(double x, double y)
+    {
+        TextOffsetX = Math.Clamp(x, -0.5, 0.5);
+        TextOffsetY = Math.Clamp(y, -0.5, 0.5);
+        AppearanceChanged?.Invoke();
+    }
+
+    public void SetSecondaryStyle(Color color, double scale)
+    {
+        SecondaryColor = color;
+        SecondaryScale = Math.Clamp(scale, 0.3, 1.0);
+        AppearanceChanged?.Invoke();
+    }
+
+    public void SetDualEnabled(bool on)
+    {
+        DualEnabled = on;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Egy énekrendi ének párosításának módosítása (csak énekekhez van értelme).</summary>
+    public void SetPairing(int index, PairingMode mode, int? number)
+    {
+        if (index < 0 || index >= _items.Count || _items[index].Kind != PlaylistItemKind.Hymn) return;
+        _items[index].Pairing = mode;
+        _items[index].PairNumber = mode == PairingMode.Hymn ? number : null;
+        PlaylistChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
     public void SetColors(Color text, Color background)
     {
         TextColor = text;

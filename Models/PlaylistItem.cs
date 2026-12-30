@@ -1,8 +1,17 @@
 using System.IO;
+using System.Text.Json.Serialization;
 
 namespace HymnProjector.Models;
 
 public enum PlaylistItemKind { Hymn, Image, Video }
+
+/// <summary>Páros vetítés típusa egy énekrendi éneknél.</summary>
+public enum PairingMode
+{
+    None,        // egy szöveg
+    NextVerse,   // az aktuális versszak mellett a következő versszak is
+    Hymn         // egy másik ének azonos sorszámú versszaka is
+}
 
 /// <summary>Egy énekrendi elem: ének (sorszámmal), kép vagy videó (fájlútvonallal).</summary>
 public sealed class PlaylistItem
@@ -11,15 +20,26 @@ public sealed class PlaylistItem
     public int? Number { get; set; }        // csak énekhez
     public string? FilePath { get; set; }   // csak képhez/videóhoz
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PairingMode Pairing { get; set; }   // csak énekhez
+    public int? PairNumber { get; set; }       // csak Pairing == Hymn esetén
+
     public static PlaylistItem ForHymn(int number) => new() { Kind = PlaylistItemKind.Hymn, Number = number };
     public static PlaylistItem ForMedia(PlaylistItemKind kind, string path) => new() { Kind = kind, FilePath = path };
+
+    private string PairSuffix => Pairing switch
+    {
+        PairingMode.NextVerse => " (+ köv. versszak)",
+        PairingMode.Hymn when PairNumber != null => $" (+ {PairNumber}. ének)",
+        _ => ""
+    };
 
     private string FileName => System.IO.Path.GetFileName(FilePath ?? "");
 
     /// <summary>Rövid, emberi felirat a listákhoz.</summary>
     public string Describe() => Kind switch
     {
-        PlaylistItemKind.Hymn => $"{Number}. ének",
+        PlaylistItemKind.Hymn => $"{Number}. ének{PairSuffix}",
         PlaylistItemKind.Image => "Kép: " + FileName,
         PlaylistItemKind.Video => "Videó: " + FileName,
         _ => "?"

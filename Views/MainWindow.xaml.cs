@@ -47,6 +47,9 @@ public partial class MainWindow : Window
     private string? _lastMediaDir;
     private bool _playlistDirty;
     private Hymn? _verseListOwner;
+    private bool _draggingText;           // a szöveg húzása az előnézeten
+    private Point _dragStart;
+    private double _dragStartX, _dragStartY;
     private string? _miniImageKey;   // melyik képet töltöttük be az élő előnézetbe
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
@@ -86,6 +89,7 @@ public partial class MainWindow : Window
         _session.SetVolume(_settings.VideoVolume / 100.0);
         UpdateMuteButton();
         InitColorControls();
+        InitExtras();
         _session.Changed += RefreshFromSession;
         _session.AppearanceChanged += UpdateMiniPreview;
         _session.PlaylistChanged += RecheckMissing;
@@ -424,6 +428,330 @@ public partial class MainWindow : Window
     private void MediaPause_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Pause);
     private void MediaRestart_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Restart);
 
+    // ---------- A szöveg mozgatása az előnézeten ----------
+
+    private void MiniFrame_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_session.CurrentContent != ContentType.Verse) return;   // csak énekszöveg mozgatható
+
+        _draggingText = true;
+        _dragStart = e.GetPosition(MiniScreen);   // a vetítés logikai koordinátáiban (a kicsinyítést a Viewbox már beleszámolja)
+        _dragStartX = _session.TextOffsetX;
+        _dragStartY = _session.TextOffsetY;
+        MiniFrame.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void MiniFrame_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_draggingText) return;
+
+        Point p = e.GetPosition(MiniScreen);
+        double w = Math.Max(1, MiniScreen.ActualWidth), h = Math.Max(1, MiniScreen.ActualHeight);
+        _session.SetTextOffset(_dragStartX + (p.X - _dragStart.X) / w, _dragStartY + (p.Y - _dragStart.Y) / h);
+    }
+
+    private void MiniFrame_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_draggingText) return;
+
+        _draggingText = false;
+        MiniFrame.ReleaseMouseCapture();
+        _settings.TextOffsetX = _session.TextOffsetX;
+        _settings.TextOffsetY = _session.TextOffsetY;
+    }
+
+    private void ResetTextPosition_Click(object sender, RoutedEventArgs e)
+    {
+        _session.SetTextOffset(0, 0);
+        _settings.TextOffsetX = 0;
+        _settings.TextOffsetY = 0;
+    }
+
+    // ---------- Páros vetítés, háttérkép, másodlagos szöveg ----------
+
+    private void InitExtras()
+    {
+        DualCheck.IsChecked = _settings.DualEnabled;
+        _session.SetDualEnabled(_settings.DualEnabled);
+
+        PairModeBox.ItemsSource = new[] { "Nincs (egy szöveg)", "A következő versszak is", "Másik ének párhuzamosan" };
+        PairModeBox.SelectedIndex = 0;
+
+        SecondaryScaleSlider.Value = _settings.SecondaryScale;
+        SecondaryScaleValue.Text = $"{_settings.SecondaryScale:0}%";
+        SecondaryColorBox.ItemsSource = ColorPresets;
+        SetSecondaryColorUi(_settings.SecondaryColor, updateHex: true);
+        PushSecondaryStyle();
+
+        BackgroundDimSlider.Value = _settings.BackgroundDim;
+        BackgroundDimValue.Text = $"{_settings.BackgroundDim:0}%";
+        ApplyBackgroundFromSettings();
+
+        _session.SetTextOffset(_settings.TextOffsetX, _settings.TextOffsetY);
+    }
+
+    private void Dual_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        bool on = DualCheck.IsChecked == true;
+        _settings.DualEnabled = on;
+        _session.SetDualEnabled(on);
+    }
+
+    // -- másodlagos szöveg stílusa --
+
+    private void SecondaryScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppress) return;
+        SecondaryScaleValue.Text = $"{e.NewValue:0}%";
+        _settings.SecondaryScale = e.NewValue;
+        PushSecondaryStyle();
+    }
+
+    private void SecondaryColorBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (SecondaryColorBox.SelectedItem is ColorPreset p && p.Hex.Length > 0) CommitSecondaryColor(p.Hex);
+    }
+
+    private void SecondaryColorHex_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppress) return;
+        CommitSecondaryColor(SecondaryColorHex.Text, updateHex: false);   // csak érvényes hexkódnál hat
+    }
+
+    private void SecondaryColorHex_LostFocus(object sender, RoutedEventArgs e)
+        => SetSecondaryColorUi(_settings.SecondaryColor, updateHex: true);   // érvénytelen bevitelnél visszaáll
+
+    private void CommitSecondaryColor(string hex, bool updateHex = true)
+    {
+        if (!ColorHelper.TryParse(hex, out Color c)) return;
+        _settings.SecondaryColor = ColorHelper.ToHex(c);
+        SetSecondaryColorUi(_settings.SecondaryColor, updateHex);
+        PushSecondaryStyle();
+    }
+
+    private void SetSecondaryColorUi(string hex, bool updateHex)
+    {
+        bool previous = _suppress;
+        _suppress = true;
+        try
+        {
+            if (updateHex) SecondaryColorHex.Text = hex;
+            SecondaryColorBox.SelectedItem = ColorPresets.FirstOrDefault(p => string.Equals(p.Hex, hex, StringComparison.OrdinalIgnoreCase))
+                                             ?? ColorPresets[^1];
+            if (ColorHelper.TryParse(hex, out Color c)) SecondarySwatch.Background = new SolidColorBrush(c);
+        }
+        finally { _suppress = previous; }
+    }
+
+    private void PushSecondaryStyle()
+    {
+        if (ColorHelper.TryParse(_settings.SecondaryColor, out Color c))
+            _session.SetSecondaryStyle(c, _settings.SecondaryScale / 100.0);
+    }
+
+    // -- háttérkép --
+
+    private void ChooseBackground_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Háttérkép kiválasztása",
+            Filter = "Képek (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp|Minden fájl (*.*)|*.*",
+            CheckFileExists = true
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        BitmapImage? img = LoadBackgroundImage(dlg.FileName);
+        if (img == null)
+        {
+            ShowProblem("A kép nem tölthető be háttérnek. Válasszon JPG, PNG vagy BMP fájlt.", true);
+            return;
+        }
+
+        _settings.BackgroundImagePath = dlg.FileName;
+        BackgroundFileText.Text = Path.GetFileName(dlg.FileName);
+        _session.SetBackground(img, _settings.BackgroundDim / 100.0);
+    }
+
+    private void RemoveBackground_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.BackgroundImagePath = null;
+        BackgroundFileText.Text = "(nincs háttérkép)";
+        _session.SetBackground(null, _settings.BackgroundDim / 100.0);
+    }
+
+    private void BackgroundDimSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppress) return;
+        BackgroundDimValue.Text = $"{e.NewValue:0}%";
+        _settings.BackgroundDim = e.NewValue;
+        _session.SetBackground(_session.BackgroundImage, e.NewValue / 100.0);
+    }
+
+    private void ApplyBackgroundFromSettings()
+    {
+        string? path = _settings.BackgroundImagePath;
+        double dim = _settings.BackgroundDim / 100.0;
+
+        if (string.IsNullOrEmpty(path))
+        {
+            BackgroundFileText.Text = "(nincs háttérkép)";
+            _session.SetBackground(null, dim);
+            return;
+        }
+
+        BitmapImage? img = File.Exists(path) ? LoadBackgroundImage(path) : null;
+        if (img == null)
+        {
+            _settings.BackgroundImagePath = null;
+            BackgroundFileText.Text = "(nincs háttérkép)";
+            MessageText.Text = "A korábban beállított háttérkép nem található vagy nem olvasható, ezért kikapcsoltuk.";
+            _session.SetBackground(null, dim);
+            return;
+        }
+
+        BackgroundFileText.Text = Path.GetFileName(path);
+        _session.SetBackground(img, dim);
+    }
+
+    private static BitmapImage? LoadBackgroundImage(string path)
+    {
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;   // a fájl nem marad zárolva
+            bmp.DecodePixelWidth = 2560;                  // nagy képnél memóriát spórol, projektorra elég
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // -- énekrendi párosítás --
+
+    private PlaylistItem? SelectedPlaylistItem
+    {
+        get
+        {
+            int i = PlaylistList.SelectedIndex;
+            return i >= 0 && i < _session.PlaylistItems.Count ? _session.PlaylistItems[i] : null;
+        }
+    }
+
+    private void PlaylistList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        UpdatePairUi();
+    }
+
+    private void PairModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        ApplyPairing();
+    }
+
+    private void PairNumberBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        => e.Handled = !e.Text.All(char.IsAsciiDigit);
+
+    private void PairNumberBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { ApplyPairing(); e.Handled = true; }
+    }
+
+    private void PairNumberBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_suppress) ApplyPairing();
+    }
+
+    /// <summary>A párosítás beállítása a kijelölt énekrendi elemre a felület értékei alapján.</summary>
+    private void ApplyPairing()
+    {
+        PlaylistItem? item = SelectedPlaylistItem;
+        if (item == null || item.Kind != PlaylistItemKind.Hymn) return;
+
+        var mode = (PairingMode)Math.Max(0, PairModeBox.SelectedIndex);
+        int? number = null;
+        if (mode == PairingMode.Hymn && int.TryParse(PairNumberBox.Text, out int n) && n is >= 0 and <= 9999)
+            number = n;
+
+        if (item.Pairing == mode && item.PairNumber == number)
+        {
+            UpdatePairUi();
+            return;
+        }
+
+        _session.SetPairing(PlaylistList.SelectedIndex, mode, number);
+        MarkDirty();
+    }
+
+    /// <summary>A kijelölt énekrendi elem párosítási beállításainak megjelenítése.</summary>
+    private void UpdatePairUi()
+    {
+        bool previous = _suppress;
+        _suppress = true;
+        try
+        {
+            PlaylistItem? item = SelectedPlaylistItem;
+            bool isHymn = item?.Kind == PlaylistItemKind.Hymn;
+
+            PairExpander.IsEnabled = isHymn;
+            PairModeBox.SelectedIndex = isHymn ? (int)item!.Pairing : 0;
+            PairNumberPanel.Visibility = isHymn && item!.Pairing == PairingMode.Hymn ? Visibility.Visible : Visibility.Collapsed;
+            PairNumberBox.Text = isHymn && item!.PairNumber != null ? item.PairNumber.ToString() : "";
+            PairInfoText.Text = BuildPairInfo(item);
+        }
+        finally { _suppress = previous; }
+    }
+
+    private string BuildPairInfo(PlaylistItem? item)
+    {
+        if (item == null) return "Jelöljön ki egy éneket az énekrendben.";
+        if (item.Kind != PlaylistItemKind.Hymn) return "Képhez és videóhoz nem állítható párosítás.";
+
+        string info;
+        switch (item.Pairing)
+        {
+            case PairingMode.NextVerse:
+                info = "Az aktuális versszak alatt a következő versszak is látszik, kisebb betűvel. A lépés egyesével történik.";
+                break;
+
+            case PairingMode.Hymn:
+                if (item.PairNumber == null)
+                {
+                    info = "Adja meg a páros ének sorszámát, majd nyomjon Entert.";
+                    break;
+                }
+                Hymn? pair = _session.Hymns.FirstOrDefault(h => h.Number == item.PairNumber);
+                Hymn? main = _session.Hymns.FirstOrDefault(h => h.Number == item.Number);
+                if (pair == null)
+                    info = $"⚠ A(z) {item.PairNumber}. ének nem található a betöltött énekfájlban.";
+                else if (main != null && main.Verses.Count != pair.Verses.Count)
+                    info = $"⚠ Az elsődleges ének {main.Verses.Count}, a páros {pair.Verses.Count} versszakos. A lépés az elsődleges énekhez igazodik: " +
+                           (pair.Verses.Count < main.Verses.Count ? "a páros szöveg a hiányzó versszakoknál üres marad."
+                                                                   : "a páros ének felesleges versszakai nem jelennek meg.");
+                else
+                    info = "Az azonos sorszámú versszakok látszanak egyszerre.";
+                break;
+
+            default:
+                info = "Egy szöveg látszik.";
+                break;
+        }
+
+        if (item.Pairing != PairingMode.None && !_session.DualEnabled)
+            info += " A páros vetítés most ki van kapcsolva (Vezérlés: „Páros vetítés” jelölő).";
+        return info;
+    }
+
     // ---------- Beállításpanel ----------
 
     private void ToggleSettings_Click(object sender, RoutedEventArgs e)
@@ -472,6 +800,14 @@ public partial class MainWindow : Window
         MiniText.TextColor = _session.TextColor;
         MiniText.BackgroundColor = _session.BackgroundColor;
         MiniText.Text = showText ? _session.CurrentVerseText : "";
+        MiniText.Text2 = showText ? _session.CurrentSecondaryText : "";
+        MiniText.Text2Color = _session.SecondaryColor;
+        MiniText.Text2Scale = _session.SecondaryScale;
+        MiniText.OffsetX = _session.TextOffsetX;
+        MiniText.OffsetY = _session.TextOffsetY;
+        MiniText.BackgroundImage = _session.BackgroundImage;
+        MiniText.BackgroundDim = _session.BackgroundDim;
+        MiniFrame.Cursor = type == ContentType.Verse ? Cursors.SizeAll : Cursors.Arrow;
 
         // 3) Kép: csak új tartalomnál töltjük be.
         string? path = _session.CurrentMediaPath;
@@ -612,6 +948,7 @@ public partial class MainWindow : Window
         BlackoutButton.Style = (Style)FindResource(blackout ? "DangerButton" : "SecondaryButton");
 
         UpdateMiniPreview();
+        UpdatePairUi();
         MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
 
         PrevVerseButton.IsEnabled = _session.CanPrevVerse;
@@ -632,7 +969,9 @@ public partial class MainWindow : Window
             bool missing = it.Kind == PlaylistItemKind.Hymn
                 ? !_session.Hymns.Any(h => h.Number == it.Number)
                 : string.IsNullOrEmpty(it.FilePath) || !File.Exists(it.FilePath);
-            if (missing) _missing.Add(it);
+            bool pairMissing = it.Kind == PlaylistItemKind.Hymn && it.Pairing == PairingMode.Hymn
+                && (it.PairNumber == null || !_session.Hymns.Any(h => h.Number == it.PairNumber));
+            if (missing || pairMissing) _missing.Add(it);
         }
     }
 

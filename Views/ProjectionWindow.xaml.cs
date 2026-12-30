@@ -58,6 +58,12 @@ public partial class ProjectionWindow : Window
         TextView.MaxFontSize = _session.MaxFontSize;
         TextView.TextColor = _session.TextColor;
         TextView.BackgroundColor = _session.BackgroundColor;
+        TextView.Text2Color = _session.SecondaryColor;
+        TextView.Text2Scale = _session.SecondaryScale;
+        TextView.OffsetX = _session.TextOffsetX;
+        TextView.OffsetY = _session.TextOffsetY;
+        TextView.BackgroundImage = _session.BackgroundImage;
+        TextView.BackgroundDim = _session.BackgroundDim;
 
         var backgroundBrush = new SolidColorBrush(_session.BackgroundColor);
         backgroundBrush.Freeze();
@@ -72,6 +78,7 @@ public partial class ProjectionWindow : Window
             if (_shownType is ContentType.Image or ContentType.Video) ClearMedia();
             TextView.Visibility = Visibility.Visible;
             TextView.Text = _session.CurrentVerseText;
+            TextView.Text2 = _session.CurrentSecondaryText;
         }
         else if (type != _shownType || _shownVersion != _session.ContentVersion)
         {
@@ -114,6 +121,7 @@ public partial class ProjectionWindow : Window
     {
         ClearMedia();
         TextView.Text = "";
+        TextView.Text2 = "";
         TextView.Visibility = Visibility.Collapsed;
         if (string.IsNullOrEmpty(path)) return;
 

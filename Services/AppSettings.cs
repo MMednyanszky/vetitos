@@ -22,6 +22,14 @@ public sealed class AppSettings
     public bool AutoAdvance { get; set; } = true;
     public double VideoVolume { get; set; } = 100;   // 0–100
 
+    public string? BackgroundImagePath { get; set; }
+    public double BackgroundDim { get; set; } = 35;      // 0–90 %
+    public double TextOffsetX { get; set; }              // a szélesség törtrésze, -0,5…0,5
+    public double TextOffsetY { get; set; }              // a magasság törtrésze, -0,5…0,5
+    public bool DualEnabled { get; set; }
+    public string SecondaryColor { get; set; } = "#FFE600";
+    public double SecondaryScale { get; set; } = 70;     // az elsődleges méretének %-a, 30–100
+
     public void Normalize()
     {
         if (string.IsNullOrEmpty(LineSeparator)) LineSeparator = SeparatorSet.Default.Line;
@@ -31,6 +39,11 @@ public sealed class AppSettings
         MaxFontSize = Math.Clamp(MaxFontSize, PresentationSession.MinFontSizeLimit, PresentationSession.MaxFontSizeLimit);
         if (Theme is not ("Dark" or "Light" or "System")) Theme = "Dark";
         VideoVolume = double.IsNaN(VideoVolume) ? 100 : Math.Clamp(VideoVolume, 0, 100);
+        BackgroundDim = double.IsNaN(BackgroundDim) ? 35 : Math.Clamp(BackgroundDim, 0, 90);
+        TextOffsetX = double.IsNaN(TextOffsetX) ? 0 : Math.Clamp(TextOffsetX, -0.5, 0.5);
+        TextOffsetY = double.IsNaN(TextOffsetY) ? 0 : Math.Clamp(TextOffsetY, -0.5, 0.5);
+        SecondaryScale = double.IsNaN(SecondaryScale) ? 70 : Math.Clamp(SecondaryScale, 30, 100);
+        if (!ColorHelper.TryParse(SecondaryColor, out _)) SecondaryColor = "#FFE600";
         if (!ColorHelper.TryParse(TextColor, out _)) TextColor = "#FFFFFF";
         if (!ColorHelper.TryParse(BackgroundColor, out _)) BackgroundColor = "#000000";
     }

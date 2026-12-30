@@ -50,6 +50,10 @@ public static class PlaylistService
                 {
                     Kind = i.Kind,
                     Number = i.Kind == PlaylistItemKind.Hymn ? i.Number : null,
+                    Pairing = i.Kind != PlaylistItemKind.Hymn ? PairingMode.None
+                            : i.Pairing == PairingMode.Hymn && i.PairNumber == null ? PairingMode.None
+                            : i.Pairing,
+                    PairNumber = i.Kind == PlaylistItemKind.Hymn && i.Pairing == PairingMode.Hymn ? i.PairNumber : null,
                     FilePath = i.Kind == PlaylistItemKind.Hymn ? null : Rel(dir, i.FilePath)
                 }).ToList()
             };
@@ -119,7 +123,24 @@ public static class PlaylistService
                     warnings.Add($"{pos}. elem: érvénytelen éneksorszám, kimaradt.");
                     continue;
                 }
-                items.Add(PlaylistItem.ForHymn(it.Number.Value));
+                PlaylistItem hymnItem = PlaylistItem.ForHymn(it.Number.Value);
+                if (it.Pairing == PairingMode.NextVerse)
+                {
+                    hymnItem.Pairing = PairingMode.NextVerse;
+                }
+                else if (it.Pairing == PairingMode.Hymn)
+                {
+                    if (it.PairNumber is >= 0 and <= 9999)
+                    {
+                        hymnItem.Pairing = PairingMode.Hymn;
+                        hymnItem.PairNumber = it.PairNumber;
+                    }
+                    else
+                    {
+                        warnings.Add($"{pos}. elem: érvénytelen páros énekszám, a párosítás kimaradt.");
+                    }
+                }
+                items.Add(hymnItem);
             }
             else
             {

@@ -16,6 +16,8 @@ Az énekek egy UTF-8 kódolású szövegfájlból töltődnek be, a vetítés fe
 - Élő előnézet a kezelőablakban: kicsinyített kép a vetítőről, mellette a következő lépés szövege
 - Videó hangereje és némítása a kezelőablakból
 - Sötét/világos kezelőfelület, a vetítés szöveg- és háttérszíne állítható
+- Háttérkép az énekszövegek mögött, a szöveg egérrel mozgatható az előnézeten
+- Páros vetítés énekrendből: két szöveg egyszerre, a másodlagosnak külön színnel és mérettel
 - Hibás fájl esetén érthető magyar hibaüzenet, az alkalmazás nem omlik össze
 
 ## Gyors használat
@@ -83,10 +85,6 @@ Második sor
 ...
 ```
 
-## .enekfile szerkesztő
-
-- [**Vetitos-Editor**](https://github.com/MMednyanszky/vetitos-editor)
-
 ## Énekrend
 
 Az **Énekrend** fülön előre összeállíthatod a vetítés sorrendjét, például az előző napon.
@@ -110,6 +108,16 @@ A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920
 
 - **Kép:** a vetítőablak arányosan kifeszíti, fekete háttéren. Támogatott: JPG, PNG, BMP, GIF, TIFF. A telefonnal készült, EXIF-tájolású fotókat a program nem forgatja automatikusan, ezeket előre forgasd el.
 - **Videó:** automatikusan elindul. A kezelőablakban Lejátszás, Szünet és Elölről gomb jelenik meg. Javasolt formátum: **MP4 (H.264 kép, AAC hang)**. A lejátszás a Windows beépített kodekjeit használja; a „Windows N" kiadásokon a Media Feature Pack szükséges. A kezelőablakban hangerőcsúszka és némítás gomb is van; a hangerőt a program megjegyzi, a némítás induláskor mindig ki van kapcsolva. A csúszka csak a program videólejátszóját érinti, a Windows saját hangerejétől független. A videó végén az utolsó kép marad a vetítőn, és nem lép magától tovább.
+
+## Háttérkép, szöveg mozgatása, páros vetítés
+
+- **Háttérkép:** a **⚙ Beállítások → Háttérkép** résznél választható egy JPG, PNG vagy BMP kép, amely az énekszövegek mögött látszik (képeknél és videóknál nem). A kép kitölti a képernyőt, a képarány megmarad, ezért a széle levágódhat. Az **Elsötétítés az olvashatóságért** csúszkával halványítható, hogy a szöveg jól olvasható maradjon. Az **Eltávolítás** gomb kikapcsolja. A háttérkép minden énekre egyformán érvényes, a háttérszín a kép alatt marad (fallback, és a képek/videók mögött is az látszik).
+- **Szöveg mozgatása:** a kezelőablakban a **Most látszik** kicsinyített képen egérrel megfogható és elhúzható a szöveg. Az eltolás a vetítés méretének arányában tárolódik, ezért bármilyen felbontáson ugyanott lesz, és minden versszakra érvényes. A **⟲ Szöveg alaphelyzetbe** gomb visszaállítja a középre igazított helyzetet. Mozgatás után a betűméret nem kicsinyedik: ha a szöveg nagy, a képernyő szélén kilóghat és levágódhat.
+- **Páros vetítés (két szöveg egyszerre):** csak az énekrendben lévő énekeknél működik. Először a **Vezérlés** részen be kell kapcsolni a **Páros vetítés** jelölőt, majd az **Énekrend** fülön egy ének kijelölése után a **Párosítás** résznél választható:
+  - **A következő versszak is:** az aktuális versszak alatt a következő versszak is látszik. A lépés egyesével történik, így minden versszak előbb másodlagosként, majd elsődlegesként is megjelenik.
+  - **Másik ének párhuzamosan:** egy másik ének (a megadott sorszámmal) azonos sorszámú versszaka látszik az elsődleges alatt, például fordításnál. Ha a páros ének rövidebb, a hiányzó versszakoknál a másodlagos szöveg üres. Ha hosszabb, a felesleges versszakai nem jelennek meg, mert a lépés az elsődleges énekhez igazodik. A program ezt figyelmeztetéssel jelzi.
+- **Másodlagos szöveg stílusa:** a **⚙ Beállítások → Másodlagos szöveg** résznél a színe állítható, a mérete az elsődleges méretének százalékában (30–100%). A betűtípus közös, ezért nem állítható külön. A méret azért relatív, mert az elsődleges szöveg automatikusan a lehető legnagyobbra igazodik az ablakhoz.
+- A párosítás az énekrenddel együtt mentődik. Énekfájlból közvetlenül kiválasztott énekeknél a páros vetítés nem érvényesül.
 
 ## Elsötétítés és előnézet
 

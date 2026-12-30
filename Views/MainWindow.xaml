@@ -184,13 +184,26 @@
                             </WrapPanel>
                             <Button Style="{StaticResource SmallButton}" HorizontalAlignment="Left" FontWeight="Bold"
                                     Content="▶ Vetítés innen" Click="PlayItem_Click" />
+                            <Expander x:Name="PairExpander" Header="Párosítás (két szöveg egyszerre)" Margin="0,6,0,0">
+                                <StackPanel Margin="0,6,0,0">
+                                    <ComboBox x:Name="PairModeBox" HorizontalAlignment="Stretch" Margin="0,0,0,6"
+                                              SelectionChanged="PairModeBox_SelectionChanged" />
+                                    <StackPanel x:Name="PairNumberPanel" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
+                                        <TextBlock Text="Páros ének sorszáma:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBox x:Name="PairNumberBox" Width="70" MaxLength="4"
+                                                 PreviewTextInput="PairNumberBox_PreviewTextInput"
+                                                 KeyDown="PairNumberBox_KeyDown" LostFocus="PairNumberBox_LostFocus" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="PairInfoText" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Expander>
                             <CheckBox x:Name="AutoAdvanceCheck" Margin="0,6,0,0"
                                       Checked="AutoAdvance_Changed" Unchecked="AutoAdvance_Changed">
                                 <TextBlock TextWrapping="Wrap" Text="Az ének végén lépjen tovább a következő énekrendi elemre" />
                             </CheckBox>
                         </StackPanel>
 
-                        <ListBox x:Name="PlaylistList" DisplayMemberPath="Label"
+                        <ListBox x:Name="PlaylistList" DisplayMemberPath="Label" SelectionChanged="PlaylistList_SelectionChanged"
                                  MouseDoubleClick="PlaylistList_MouseDoubleClick" KeyDown="PlaylistList_KeyDown" />
                     </DockPanel>
                 </TabItem>
@@ -213,9 +226,11 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Most látszik (élő)" Style="{StaticResource Caption}" Margin="0,0,0,6" />
-                            <Border Height="150" Background="Black" BorderBrush="{DynamicResource CardBorderBrush}"
-                                    BorderThickness="1" ToolTip="A vetítőablak kicsinyített képe">
+                            <TextBlock Text="Most látszik – húzd a szöveget" Style="{StaticResource Caption}" Margin="0,0,0,6" />
+                            <Border x:Name="MiniFrame" Height="150" Background="Black" BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1" ToolTip="A vetítőablak kicsinyített képe. A szöveg egérrel húzva mozgatható."
+                                    MouseLeftButtonDown="MiniFrame_MouseLeftButtonDown" MouseMove="MiniFrame_MouseMove"
+                                    MouseLeftButtonUp="MiniFrame_MouseLeftButtonUp">
                                 <Viewbox Stretch="Uniform">
                                     <Grid x:Name="MiniScreen" Width="1280" Height="720" Background="Black">
                                         <ctl:FitTextControl x:Name="MiniText" />
@@ -230,6 +245,9 @@
                                     </Grid>
                                 </Viewbox>
                             </Border>
+                            <Button Style="{StaticResource SmallButton}" Content="⟲ Szöveg alaphelyzetbe" Margin="0,8,0,0"
+                                    HorizontalAlignment="Left" ToolTip="A szöveg visszaállítása az alapértelmezett helyére"
+                                    Click="ResetTextPosition_Click" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -315,6 +333,10 @@
                         <Button x:Name="BlackoutButton" Style="{StaticResource SecondaryButton}" Content="⬛ Elsötétítés (B)"
                                 Click="Blackout_Click" HorizontalAlignment="Stretch" Height="40" FontWeight="SemiBold"
                                 Margin="0,0,0,10" />
+
+                        <CheckBox x:Name="DualCheck" Margin="0,0,0,10" Checked="Dual_Changed" Unchecked="Dual_Changed">
+                            <TextBlock TextWrapping="Wrap" Text="Páros vetítés: két szöveg egyszerre (csak énekrendből)" />
+                        </CheckBox>
 
                         <UniformGrid Columns="2">
                             <Button x:Name="PrevItemButton" Content="⏮ Előző elem" ToolTip="Előző énekrendi elem" Margin="0,0,8,8" Click="PrevItem_Click" />
@@ -404,6 +426,50 @@
                                     CornerRadius="4" BorderBrush="Gray" BorderThickness="1" />
                         </Grid>
                         <Button Content="Alapszínek" Click="ResetColors_Click" HorizontalAlignment="Left" />
+
+                        <TextBlock Text="Háttérkép az énekszövegek mögött" Style="{StaticResource SectionTitle}" />
+                        <TextBlock x:Name="BackgroundFileText" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                                   Text="(nincs háttérkép)" Margin="0,0,0,6" />
+                        <WrapPanel>
+                            <Button Content="Kép kiválasztása…" Click="ChooseBackground_Click" />
+                            <Button Content="Eltávolítás" Click="RemoveBackground_Click" />
+                        </WrapPanel>
+                        <TextBlock Text="Elsötétítés az olvashatóságért" Style="{StaticResource Caption}" Margin="0,6,0,0" />
+                        <DockPanel Margin="0,2,0,6">
+                            <TextBlock x:Name="BackgroundDimValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
+                                       VerticalAlignment="Center" />
+                            <Slider x:Name="BackgroundDimSlider" Minimum="0" Maximum="90" TickFrequency="5"
+                                    IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                    ValueChanged="BackgroundDimSlider_ValueChanged" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                   Text="A háttérkép csak az énekszövegek mögött látszik (képeknél és videóknál nem), és kitölti a képernyőt: a szélei levágódhatnak." />
+
+                        <TextBlock Text="Másodlagos szöveg (páros vetítés)" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="Betűméret az elsődleges méretének arányában" Style="{StaticResource Caption}" />
+                        <DockPanel Margin="0,2,0,10">
+                            <TextBlock x:Name="SecondaryScaleValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right"
+                                       VerticalAlignment="Center" />
+                            <Slider x:Name="SecondaryScaleSlider" Minimum="30" Maximum="100" TickFrequency="5"
+                                    IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                    ValueChanged="SecondaryScaleSlider_ValueChanged" />
+                        </DockPanel>
+                        <TextBlock Text="Szín" Style="{StaticResource Caption}" />
+                        <Grid Margin="0,2,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="88" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="SecondaryColorBox" DisplayMemberPath="Name" HorizontalAlignment="Stretch"
+                                      SelectionChanged="SecondaryColorBox_SelectionChanged" />
+                            <TextBox x:Name="SecondaryColorHex" Grid.Column="1" Margin="6,0,0,0" MaxLength="7"
+                                     TextChanged="SecondaryColorHex_TextChanged" LostFocus="SecondaryColorHex_LostFocus" />
+                            <Border x:Name="SecondarySwatch" Grid.Column="2" Width="24" Height="24" Margin="6,0,0,0"
+                                    CornerRadius="4" BorderBrush="Gray" BorderThickness="1" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                   Text="A betűtípus közös az elsődleges szöveggel, ezért itt nem állítható." />
 
                         <TextBlock Text="Kezelőfelület" Style="{StaticResource SectionTitle}" />
                         <TextBlock Text="Megjelenés" Style="{StaticResource Caption}" />

@@ -1,3 +1,4 @@
+[![Build](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml/badge.svg)](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml)
 # Énekvetítő
 
 Windows 10/11 alatt futó alkalmazás egyházi énekek (és képek, videók) projektorra vetítéséhez.

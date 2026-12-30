@@ -1,4 +1,6 @@
-[![Build](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml/badge.svg)](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml)
+
+ [![Build](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml/badge.svg)](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml)
+  <a href="#quickstart"><img alt="Windows" src="https://shieldcn.dev/badge/platform-Windows.svg?size=xs&amp;variant=secondary"></a>
 # Énekvetítő
 
 Windows 10/11 alatt futó alkalmazás egyházi énekek (és képek, videók) projektorra vetítéséhez.

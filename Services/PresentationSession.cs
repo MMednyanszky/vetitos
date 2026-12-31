@@ -57,6 +57,15 @@ public sealed class PresentationSession
     /// <summary>A szöveg elmozdítása a vetítés szélességének/magasságának törtrészében (-0,5…0,5).</summary>
     public double TextOffsetX { get; private set; }
     public double TextOffsetY { get; private set; }
+    /// <summary>A másodlagos szöveg külön eltolása (a „külön mozgatás” módhoz).</summary>
+    public double TextOffset2X { get; private set; }
+    public double TextOffset2Y { get; private set; }
+
+    /// <summary>A morph animáció hossza ezredmásodpercben; 0: kikapcsolva.</summary>
+    public int MorphMs { get; private set; } = 450;
+
+    /// <summary>Igaz, ha a páros szöveget a kezelő „kukába dobta” (az aktuális elemre, az elem váltásáig).</summary>
+    public bool SecondaryHidden { get; private set; }
 
     /// <summary>Páros vetítés: be van-e kapcsolva (csak énekrendi énekeknél érvényesül), és a másodlagos szöveg stílusa.</summary>
     public bool DualEnabled { get; private set; }
@@ -82,25 +91,36 @@ public sealed class PresentationSession
     {
         get
         {
-            if (!DualEnabled || CurrentHymn == null || PlaylistIndex < 0 || PlaylistIndex >= _items.Count) return "";
+            if (!DualEnabled || SecondaryHidden || CurrentHymn == null) return "";
 
-            PlaylistItem item = _items[PlaylistIndex];
-            if (item.Kind != PlaylistItemKind.Hymn) return "";
+            PlaylistItem? item = CurrentPlaylistItem;
+            if (item == null || item.Kind != PlaylistItemKind.Hymn) return "";
 
-            switch (item.Pairing)
-            {
-                case PairingMode.NextVerse:
-                    return VerseIndex + 1 < CurrentHymn.Verses.Count ? CurrentHymn.Verses[VerseIndex + 1].Text : "";
+            Hymn? source = GetPairSource(item);
+            if (source == null) return "";
 
-                case PairingMode.Hymn:
-                    Hymn? pair = Hymns.FirstOrDefault(h => h.Number == item.PairNumber);
-                    return pair != null && VerseIndex < pair.Verses.Count ? pair.Verses[VerseIndex].Text : "";
+            // Rögzített versszak (PairVerse) vagy automatikus: a következő (ugyanabból az énekből), illetve az azonos sorszámú (másik énekből).
+            int index = item.PairVerse is int fixedVerse
+                ? fixedVerse - 1
+                : item.Pairing == PairingMode.NextVerse ? VerseIndex + 1 : VerseIndex;
 
-                default:
-                    return "";
-            }
+            if (index < 0 || index >= source.Verses.Count) return "";
+            if (ReferenceEquals(source, CurrentHymn) && index == VerseIndex) return "";   // ne látsszon ugyanaz kétszer
+            return source.Verses[index].Text;
         }
     }
+
+    /// <summary>A jelenleg vetített énekrendi elem (null, ha nem az énekrendből vetítünk).</summary>
+    public PlaylistItem? CurrentPlaylistItem
+        => PlaylistIndex >= 0 && PlaylistIndex < _items.Count ? _items[PlaylistIndex] : null;
+
+    /// <summary>Az ének, amelyből a páros szöveg származik: ugyanaz az ének, a másik ének, vagy null.</summary>
+    public Hymn? GetPairSource(PlaylistItem item) => item.Pairing switch
+    {
+        PairingMode.NextVerse => Hymns.FirstOrDefault(h => h.Number == item.Number),
+        PairingMode.Hymn => Hymns.FirstOrDefault(h => h.Number == item.PairNumber),
+        _ => null
+    };
 
     public string StatusText
     {
@@ -222,6 +242,7 @@ public sealed class PresentationSession
     public void SelectHymn(Hymn? hymn)
     {
         PlaylistIndex = -1;
+        SecondaryHidden = false;
         ClearContent();
         CurrentHymn = hymn;
         ContentVersion++;
@@ -369,6 +390,7 @@ public sealed class PresentationSession
 
         PlaylistItem item = _items[index];
         PlaylistIndex = index;
+        SecondaryHidden = false;
         string? problem = null;
         ClearContent();
 
@@ -463,11 +485,29 @@ public sealed class PresentationSession
         AppearanceChanged?.Invoke();
     }
 
-    public void SetTextOffset(double x, double y)
+    /// <summary>Az elsődleges (x1, y1) és a másodlagos (x2, y2) szöveg eltolása a méret törtrészében.</summary>
+    public void SetTextOffsets(double x1, double y1, double x2, double y2)
     {
-        TextOffsetX = Math.Clamp(x, -0.5, 0.5);
-        TextOffsetY = Math.Clamp(y, -0.5, 0.5);
+        TextOffsetX = Math.Clamp(x1, -0.5, 0.5);
+        TextOffsetY = Math.Clamp(y1, -0.5, 0.5);
+        TextOffset2X = Math.Clamp(x2, -0.5, 0.5);
+        TextOffset2Y = Math.Clamp(y2, -0.5, 0.5);
         AppearanceChanged?.Invoke();
+    }
+
+    /// <summary>A morph animáció be-/kikapcsolása és hossza.</summary>
+    public void SetMorph(bool enabled, double milliseconds)
+    {
+        MorphMs = enabled ? (int)Math.Clamp(milliseconds, 100, 2000) : 0;
+        AppearanceChanged?.Invoke();
+    }
+
+    /// <summary>A páros szöveg elrejtése („kuka”) vagy visszahozása („beszúrás”).</summary>
+    public void SetSecondaryHidden(bool hidden)
+    {
+        if (SecondaryHidden == hidden) return;
+        SecondaryHidden = hidden;
+        Changed?.Invoke();
     }
 
     public void SetSecondaryStyle(Color color, double scale)
@@ -483,12 +523,20 @@ public sealed class PresentationSession
         Changed?.Invoke();
     }
 
-    /// <summary>Egy énekrendi ének párosításának módosítása (csak énekekhez van értelme).</summary>
-    public void SetPairing(int index, PairingMode mode, int? number)
+    /// <summary>
+    /// Egy énekrendi ének párosításának módosítása (csak énekekhez van értelme). A verse a páros szöveg
+    /// rögzített versszaka 1-től; null esetén automatikus. A módosítás visszahozza az elrejtett páros szöveget.
+    /// </summary>
+    public void SetPairing(int index, PairingMode mode, int? number, int? verse = null)
     {
         if (index < 0 || index >= _items.Count || _items[index].Kind != PlaylistItemKind.Hymn) return;
-        _items[index].Pairing = mode;
-        _items[index].PairNumber = mode == PairingMode.Hymn ? number : null;
+
+        PlaylistItem item = _items[index];
+        item.Pairing = mode;
+        item.PairNumber = mode == PairingMode.Hymn ? number : null;
+        item.PairVerse = mode == PairingMode.None ? null : verse;
+        if (index == PlaylistIndex) SecondaryHidden = false;
+
         PlaylistChanged?.Invoke();
         Changed?.Invoke();
     }

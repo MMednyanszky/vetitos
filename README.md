@@ -1,6 +1,3 @@
-
- [![Build](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml/badge.svg)](https://github.com/MMednyanszky/vetitos/actions/workflows/build.yml)
-  <a href="#quickstart"><img alt="Windows" src="https://shieldcn.dev/badge/platform-Windows.svg?size=xs&amp;variant=secondary"></a>
 # Énekvetítő
 
 Windows 10/11 alatt futó alkalmazás egyházi énekek (és képek, videók) projektorra vetítéséhez.
@@ -115,11 +112,15 @@ A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920
 ## Háttérkép, szöveg mozgatása, páros vetítés
 
 - **Háttérkép:** a **⚙ Beállítások → Háttérkép** résznél választható egy JPG, PNG vagy BMP kép, amely az énekszövegek mögött látszik (képeknél és videóknál nem). A kép kitölti a képernyőt, a képarány megmarad, ezért a széle levágódhat. Az **Elsötétítés az olvashatóságért** csúszkával halványítható, hogy a szöveg jól olvasható maradjon. Az **Eltávolítás** gomb kikapcsolja. A háttérkép minden énekre egyformán érvényes, a háttérszín a kép alatt marad (fallback, és a képek/videók mögött is az látszik).
-- **Szöveg mozgatása:** a kezelőablakban a **Most látszik** kicsinyített képen egérrel megfogható és elhúzható a szöveg. Az eltolás a vetítés méretének arányában tárolódik, ezért bármilyen felbontáson ugyanott lesz, és minden versszakra érvényes. A **⟲ Szöveg alaphelyzetbe** gomb visszaállítja a középre igazított helyzetet. Mozgatás után a betűméret nem kicsinyedik: ha a szöveg nagy, a képernyő szélén kilóghat és levágódhat.
-- **Páros vetítés (két szöveg egyszerre):** csak az énekrendben lévő énekeknél működik. Először a **Vezérlés** részen be kell kapcsolni a **Páros vetítés** jelölőt, majd az **Énekrend** fülön egy ének kijelölése után a **Párosítás** résznél választható:
-  - **A következő versszak is:** az aktuális versszak alatt a következő versszak is látszik. A lépés egyesével történik, így minden versszak előbb másodlagosként, majd elsődlegesként is megjelenik.
-  - **Másik ének párhuzamosan:** egy másik ének (a megadott sorszámmal) azonos sorszámú versszaka látszik az elsődleges alatt, például fordításnál. Ha a páros ének rövidebb, a hiányzó versszakoknál a másodlagos szöveg üres. Ha hosszabb, a felesleges versszakai nem jelennek meg, mert a lépés az elsődleges énekhez igazodik. A program ezt figyelmeztetéssel jelzi.
+- **Szöveg mozgatása:** a kezelőablakban a **Most látszik** kicsinyített képen egérrel megfogható és elhúzható a szöveg. Az eltolás a vetítés méretének arányában tárolódik, ezért bármilyen felbontáson ugyanott lesz, és minden versszakra érvényes. Páros vetítésnél az **Együtt mozgatás** jelölővel dönthető el, hogy a két szöveg együtt mozog (alapértelmezés), vagy csak az mozog, amelyiket megfogod (a kurzorhoz közelebbi szövegblokk). A **⟲ Alaphelyzet** gomb mindkét szöveget visszaállítja a középre igazított helyzetbe. Mozgatás után a betűméret nem kicsinyedik: ha a szöveg nagy, a képernyő szélén kilóghat és levágódhat.
+- **Páros vetítés (két szöveg egyszerre):** csak az énekrendben lévő énekeknél működik. Először a **Vezérlés** részen be kell kapcsolni a **Páros vetítés** jelölőt. A párosítás előkészíthető az **Énekrend** fülön (egy ének kijelölése után a **Párosítás** résznél), vagy élőben, a **Vezérlés → Páros szöveg: beszúrás / kuka** résznél. Két forrás közül lehet választani:
+  - **Ugyanazon ének másik versszaka:** alapból a következő versszak látszik az aktuális alatt, egyesével lépve. Rögzíthető egy tetszőleges versszak is (például a refrén), amely akkor végig látszik.
+  - **Másik ének párhuzamosan:** egy másik ének (a megadott sorszámmal) versszaka látszik az elsődleges alatt, például fordításnál. Alapból az azonos sorszámú versszak, de rögzíthető egy adott versszak is. Ha a két énekben eltér a versszakok száma, a lépés az elsődleges énekhez igazodik: a rövidebb páros ének hiányzó versszakainál a másodlagos szöveg üres, a hosszabb páros ének felesleges versszakai nem jelennek meg. A program ezt figyelmeztetéssel jelzi.
+  - **Páros versszak:** a legördülő listában az **Automatikus** mellett bármelyik versszak kiválasztható.
+  - **✚ Beszúrás:** élőben megadható egy ének sorszáma és versszaka, és a gombbal a most vetített énekhez kerül (az énekrend ezzel módosul, mentés után megmarad). Az elrejtett páros szöveget is visszahozza.
+  - **🗑 Kuka:** elrejti a páros szöveget a vetítésről (csak az aktuális elemre és az elem váltásáig). Végleg a **Párosítás → Nincs** beállítással szüntethető meg.
 - **Másodlagos szöveg stílusa:** a **⚙ Beállítások → Másodlagos szöveg** résznél a színe állítható, a mérete az elsődleges méretének százalékában (30–100%). A betűtípus közös, ezért nem állítható külön. A méret azért relatív, mert az elsődleges szöveg automatikusan a lehető legnagyobbra igazodik az ablakhoz.
+- **Morph animáció:** páros vetítésnél a versszakváltás, a beszúrás és a kuka finoman átúszik. Az azonos szövegű blokk mozog és méretet, színt vált (például a „következő” versszak előlép „aktuálissá”), az új szöveg előtűnik, az elmaradó elhalványul. A **⚙ Beállítások → Animáció** résznél kikapcsolható, az időtartama 150–1200 ms között állítható. Egy szöveges vetítésnél (páros szöveg nélkül) nincs animáció, a váltás azonnali.
 - A párosítás az énekrenddel együtt mentődik. Énekfájlból közvetlenül kiválasztott énekeknél a páros vetítés nem érvényesül.
 
 ## Elsötétítés és előnézet

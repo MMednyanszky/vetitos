@@ -54,6 +54,8 @@ public static class PlaylistService
                             : i.Pairing == PairingMode.Hymn && i.PairNumber == null ? PairingMode.None
                             : i.Pairing,
                     PairNumber = i.Kind == PlaylistItemKind.Hymn && i.Pairing == PairingMode.Hymn ? i.PairNumber : null,
+                    PairVerse = i.Kind == PlaylistItemKind.Hymn && i.Pairing != PairingMode.None
+                                && !(i.Pairing == PairingMode.Hymn && i.PairNumber == null) ? i.PairVerse : null,
                     FilePath = i.Kind == PlaylistItemKind.Hymn ? null : Rel(dir, i.FilePath)
                 }).ToList()
             };
@@ -139,6 +141,11 @@ public static class PlaylistService
                     {
                         warnings.Add($"{pos}. elem: érvénytelen páros énekszám, a párosítás kimaradt.");
                     }
+                }
+                if (hymnItem.Pairing != PairingMode.None && it.PairVerse != null)
+                {
+                    if (it.PairVerse is >= 1 and <= 999) hymnItem.PairVerse = it.PairVerse;
+                    else warnings.Add($"{pos}. elem: érvénytelen páros versszak, az automatikus versszak lesz használatban.");
                 }
                 items.Add(hymnItem);
             }

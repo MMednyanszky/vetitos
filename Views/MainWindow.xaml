@@ -194,6 +194,11 @@
                                                  PreviewTextInput="PairNumberBox_PreviewTextInput"
                                                  KeyDown="PairNumberBox_KeyDown" LostFocus="PairNumberBox_LostFocus" />
                                     </StackPanel>
+                                    <StackPanel x:Name="PairVersePanel" Margin="0,0,0,4" Visibility="Collapsed">
+                                        <TextBlock Text="Páros versszak" Style="{StaticResource Caption}" Margin="0,0,0,2" />
+                                        <ComboBox x:Name="PairVerseBox" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="PairVerseBox_SelectionChanged" />
+                                    </StackPanel>
                                     <TextBlock x:Name="PairInfoText" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Expander>
@@ -245,9 +250,14 @@
                                     </Grid>
                                 </Viewbox>
                             </Border>
-                            <Button Style="{StaticResource SmallButton}" Content="⟲ Szöveg alaphelyzetbe" Margin="0,8,0,0"
-                                    HorizontalAlignment="Left" ToolTip="A szöveg visszaállítása az alapértelmezett helyére"
-                                    Click="ResetTextPosition_Click" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Style="{StaticResource SmallButton}" Content="⟲ Alaphelyzet"
+                                        ToolTip="A szöveg(ek) visszaállítása az alapértelmezett helyre"
+                                        Click="ResetTextPosition_Click" />
+                                <CheckBox x:Name="MoveTogetherCheck" Content="Együtt mozgatás" VerticalAlignment="Center"
+                                          ToolTip="Be: a páros szövegek együtt mozognak. Ki: csak a megfogott szöveg mozog."
+                                          Checked="MoveTogether_Changed" Unchecked="MoveTogether_Changed" />
+                            </WrapPanel>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -337,6 +347,27 @@
                         <CheckBox x:Name="DualCheck" Margin="0,0,0,10" Checked="Dual_Changed" Unchecked="Dual_Changed">
                             <TextBlock TextWrapping="Wrap" Text="Páros vetítés: két szöveg egyszerre (csak énekrendből)" />
                         </CheckBox>
+
+                        <Expander x:Name="LivePairExpander" Header="Páros szöveg: beszúrás / kuka" Margin="0,0,0,10">
+                            <StackPanel Margin="0,8,0,0">
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Ének:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left" />
+                                    <TextBox x:Name="LivePairNumberBox" Width="64" MaxLength="4" DockPanel.Dock="Left"
+                                             ToolTip="A beszúrandó ének sorszáma (Enter: versszakok frissítése)"
+                                             PreviewTextInput="LivePairNumberBox_PreviewTextInput"
+                                             KeyDown="LivePairNumberBox_KeyDown" LostFocus="LivePairNumberBox_LostFocus" />
+                                    <ComboBox x:Name="LivePairVerseBox" Margin="8,0,0,0" HorizontalAlignment="Stretch" />
+                                </DockPanel>
+                                <UniformGrid Columns="2">
+                                    <Button x:Name="PairInsertButton" Content="✚ Beszúrás" Margin="0,0,8,0" Click="PairInsert_Click"
+                                            ToolTip="A kiválasztott ének és versszak megjelenítése a kijelölt szöveg mellett" />
+                                    <Button x:Name="PairTrashButton" Content="🗑 Kuka" Margin="0" Click="PairTrash_Click"
+                                            ToolTip="A páros szöveg elrejtése (a Beszúrás visszahozza)" />
+                                </UniformGrid>
+                                <TextBlock x:Name="LivePairInfo" Style="{StaticResource Muted}" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Expander>
 
                         <UniformGrid Columns="2">
                             <Button x:Name="PrevItemButton" Content="⏮ Előző elem" ToolTip="Előző énekrendi elem" Margin="0,0,8,8" Click="PrevItem_Click" />
@@ -470,6 +501,20 @@
                         </Grid>
                         <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
                                    Text="A betűtípus közös az elsődleges szöveggel, ezért itt nem állítható." />
+
+                        <TextBlock Text="Animáció" Style="{StaticResource SectionTitle}" />
+                        <CheckBox x:Name="MorphCheck" Content="Morph animáció páros vetítésnél"
+                                  Checked="Morph_Changed" Unchecked="Morph_Changed" />
+                        <TextBlock Text="Időtartam" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                        <DockPanel Margin="0,2,0,6">
+                            <TextBlock x:Name="MorphValue" DockPanel.Dock="Right" Width="64" TextAlignment="Right"
+                                       VerticalAlignment="Center" />
+                            <Slider x:Name="MorphSlider" Minimum="150" Maximum="1200" TickFrequency="50"
+                                    IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                    ValueChanged="MorphSlider_ValueChanged" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                   Text="Páros vetítésnél a versszakváltás, a beszúrás és a kuka finoman átúszik: az azonos szövegű blokk mozog és méretet vált (pl. a „következő” versszak előlép „aktuálissá”), az új szöveg előtűnik, az elmaradó elhalványul." />
 
                         <TextBlock Text="Kezelőfelület" Style="{StaticResource SectionTitle}" />
                         <TextBlock Text="Megjelenés" Style="{StaticResource Caption}" />

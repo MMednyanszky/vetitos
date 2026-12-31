@@ -23,13 +23,16 @@ public sealed class PlaylistItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public PairingMode Pairing { get; set; }   // csak énekhez
     public int? PairNumber { get; set; }       // csak Pairing == Hymn esetén
+    public int? PairVerse { get; set; }        // a páros szöveg rögzített versszaka (1-től); null: automatikus
 
     public static PlaylistItem ForHymn(int number) => new() { Kind = PlaylistItemKind.Hymn, Number = number };
     public static PlaylistItem ForMedia(PlaylistItemKind kind, string path) => new() { Kind = kind, FilePath = path };
 
     private string PairSuffix => Pairing switch
     {
+        PairingMode.NextVerse when PairVerse != null => $" (+ {PairVerse}. versszak)",
         PairingMode.NextVerse => " (+ köv. versszak)",
+        PairingMode.Hymn when PairNumber != null && PairVerse != null => $" (+ {PairNumber}. ének, {PairVerse}. vsz.)",
         PairingMode.Hymn when PairNumber != null => $" (+ {PairNumber}. ének)",
         _ => ""
     };

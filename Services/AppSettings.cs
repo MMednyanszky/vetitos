@@ -26,6 +26,11 @@ public sealed class AppSettings
     public double BackgroundDim { get; set; } = 35;      // 0–90 %
     public double TextOffsetX { get; set; }              // a szélesség törtrésze, -0,5…0,5
     public double TextOffsetY { get; set; }              // a magasság törtrésze, -0,5…0,5
+    public double TextOffset2X { get; set; }             // a másodlagos szöveg eltolása
+    public double TextOffset2Y { get; set; }
+    public bool MoveTogether { get; set; } = true;       // a páros szövegek együtt mozognak-e húzáskor
+    public bool MorphEnabled { get; set; } = true;
+    public double MorphMs { get; set; } = 450;           // 150–1200 ms
     public bool DualEnabled { get; set; }
     public string SecondaryColor { get; set; } = "#FFE600";
     public double SecondaryScale { get; set; } = 70;     // az elsődleges méretének %-a, 30–100
@@ -42,6 +47,9 @@ public sealed class AppSettings
         BackgroundDim = double.IsNaN(BackgroundDim) ? 35 : Math.Clamp(BackgroundDim, 0, 90);
         TextOffsetX = double.IsNaN(TextOffsetX) ? 0 : Math.Clamp(TextOffsetX, -0.5, 0.5);
         TextOffsetY = double.IsNaN(TextOffsetY) ? 0 : Math.Clamp(TextOffsetY, -0.5, 0.5);
+        TextOffset2X = double.IsNaN(TextOffset2X) ? 0 : Math.Clamp(TextOffset2X, -0.5, 0.5);
+        TextOffset2Y = double.IsNaN(TextOffset2Y) ? 0 : Math.Clamp(TextOffset2Y, -0.5, 0.5);
+        MorphMs = double.IsNaN(MorphMs) ? 450 : Math.Clamp(MorphMs, 150, 1200);
         SecondaryScale = double.IsNaN(SecondaryScale) ? 70 : Math.Clamp(SecondaryScale, 30, 100);
         if (!ColorHelper.TryParse(SecondaryColor, out _)) SecondaryColor = "#FFE600";
         if (!ColorHelper.TryParse(TextColor, out _)) TextColor = "#FFFFFF";

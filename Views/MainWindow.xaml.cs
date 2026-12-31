@@ -48,8 +48,10 @@ public partial class MainWindow : Window
     private bool _playlistDirty;
     private Hymn? _verseListOwner;
     private bool _draggingText;           // a szöveg húzása az előnézeten
+    private bool _dragTogether;           // igaz: a páros szövegek együtt mozognak
+    private int _dragSlot;                // külön mozgatásnál a megfogott blokk (0: elsődleges, 1: másodlagos)
     private Point _dragStart;
-    private double _dragStartX, _dragStartY;
+    private double[] _dragOffsets = new double[4];   // a húzás kezdetén: x1, y1, x2, y2
     private string? _miniImageKey;   // melyik képet töltöttük be az élő előnézetbe
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
@@ -428,16 +430,24 @@ public partial class MainWindow : Window
     private void MediaPause_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Pause);
     private void MediaRestart_Click(object sender, RoutedEventArgs e) => _session.RequestMedia(MediaCommand.Restart);
 
-    // ---------- A szöveg mozgatása az előnézeten ----------
+    // ---------- A szöveg mozgatása az előnézeten, animáció ----------
 
     private void MiniFrame_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_session.CurrentContent != ContentType.Verse) return;   // csak énekszöveg mozgatható
 
+        // Együtt mozgatásnál minden szöveg mozog; külön mozgatásnál az, amelyik a kurzorhoz a legközelebb van.
+        bool together = MoveTogetherCheck.IsChecked == true;
+        int slot = 0;
+        if (!together && MiniText.HasSecondaryBlock)
+            slot = MiniText.HitTestBlock(e.GetPosition(MiniText));
+        if (!together && slot < 0) return;
+
         _draggingText = true;
+        _dragTogether = together;
+        _dragSlot = slot;
         _dragStart = e.GetPosition(MiniScreen);   // a vetítés logikai koordinátáiban (a kicsinyítést a Viewbox már beleszámolja)
-        _dragStartX = _session.TextOffsetX;
-        _dragStartY = _session.TextOffsetY;
+        _dragOffsets = new[] { _session.TextOffsetX, _session.TextOffsetY, _session.TextOffset2X, _session.TextOffset2Y };
         MiniFrame.CaptureMouse();
         e.Handled = true;
     }
@@ -448,7 +458,12 @@ public partial class MainWindow : Window
 
         Point p = e.GetPosition(MiniScreen);
         double w = Math.Max(1, MiniScreen.ActualWidth), h = Math.Max(1, MiniScreen.ActualHeight);
-        _session.SetTextOffset(_dragStartX + (p.X - _dragStart.X) / w, _dragStartY + (p.Y - _dragStart.Y) / h);
+        double dx = (p.X - _dragStart.X) / w, dy = (p.Y - _dragStart.Y) / h;
+
+        double x1 = _dragOffsets[0], y1 = _dragOffsets[1], x2 = _dragOffsets[2], y2 = _dragOffsets[3];
+        if (_dragTogether || _dragSlot == 0) { x1 += dx; y1 += dy; }
+        if (_dragTogether || _dragSlot == 1) { x2 += dx; y2 += dy; }
+        _session.SetTextOffsets(x1, y1, x2, y2);
     }
 
     private void MiniFrame_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -457,15 +472,42 @@ public partial class MainWindow : Window
 
         _draggingText = false;
         MiniFrame.ReleaseMouseCapture();
-        _settings.TextOffsetX = _session.TextOffsetX;
-        _settings.TextOffsetY = _session.TextOffsetY;
+        SaveTextOffsets();
     }
 
     private void ResetTextPosition_Click(object sender, RoutedEventArgs e)
     {
-        _session.SetTextOffset(0, 0);
-        _settings.TextOffsetX = 0;
-        _settings.TextOffsetY = 0;
+        _session.SetTextOffsets(0, 0, 0, 0);
+        SaveTextOffsets();
+    }
+
+    private void SaveTextOffsets()
+    {
+        _settings.TextOffsetX = _session.TextOffsetX;
+        _settings.TextOffsetY = _session.TextOffsetY;
+        _settings.TextOffset2X = _session.TextOffset2X;
+        _settings.TextOffset2Y = _session.TextOffset2Y;
+    }
+
+    private void MoveTogether_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        _settings.MoveTogether = MoveTogetherCheck.IsChecked == true;
+    }
+
+    private void Morph_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        _settings.MorphEnabled = MorphCheck.IsChecked == true;
+        _session.SetMorph(_settings.MorphEnabled, _settings.MorphMs);
+    }
+
+    private void MorphSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppress) return;
+        MorphValue.Text = $"{e.NewValue:0} ms";
+        _settings.MorphMs = e.NewValue;
+        _session.SetMorph(_settings.MorphEnabled, e.NewValue);
     }
 
     // ---------- Páros vetítés, háttérkép, másodlagos szöveg ----------
@@ -475,7 +517,7 @@ public partial class MainWindow : Window
         DualCheck.IsChecked = _settings.DualEnabled;
         _session.SetDualEnabled(_settings.DualEnabled);
 
-        PairModeBox.ItemsSource = new[] { "Nincs (egy szöveg)", "A következő versszak is", "Másik ének párhuzamosan" };
+        PairModeBox.ItemsSource = new[] { "Nincs (egy szöveg)", "Ugyanazon ének másik versszaka", "Másik ének párhuzamosan" };
         PairModeBox.SelectedIndex = 0;
 
         SecondaryScaleSlider.Value = _settings.SecondaryScale;
@@ -488,7 +530,15 @@ public partial class MainWindow : Window
         BackgroundDimValue.Text = $"{_settings.BackgroundDim:0}%";
         ApplyBackgroundFromSettings();
 
-        _session.SetTextOffset(_settings.TextOffsetX, _settings.TextOffsetY);
+        _session.SetTextOffsets(_settings.TextOffsetX, _settings.TextOffsetY, _settings.TextOffset2X, _settings.TextOffset2Y);
+        MoveTogetherCheck.IsChecked = _settings.MoveTogether;
+
+        MorphCheck.IsChecked = _settings.MorphEnabled;
+        MorphSlider.Value = _settings.MorphMs;
+        MorphValue.Text = $"{_settings.MorphMs:0} ms";
+        _session.SetMorph(_settings.MorphEnabled, _settings.MorphMs);
+
+        LivePairExpander.IsExpanded = _settings.DualEnabled;
     }
 
     private void Dual_Changed(object sender, RoutedEventArgs e)
@@ -496,6 +546,7 @@ public partial class MainWindow : Window
         if (_suppress) return;
         bool on = DualCheck.IsChecked == true;
         _settings.DualEnabled = on;
+        LivePairExpander.IsExpanded = on;
         _session.SetDualEnabled(on);
     }
 
@@ -636,7 +687,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // -- énekrendi párosítás --
+    // -- énekrendi párosítás (előkészítés: a kijelölt elem) --
 
     private PlaylistItem? SelectedPlaylistItem
     {
@@ -654,6 +705,12 @@ public partial class MainWindow : Window
     }
 
     private void PairModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        ApplyPairing();
+    }
+
+    private void PairVerseBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppress) return;
         ApplyPairing();
@@ -683,13 +740,18 @@ public partial class MainWindow : Window
         if (mode == PairingMode.Hymn && int.TryParse(PairNumberBox.Text, out int n) && n is >= 0 and <= 9999)
             number = n;
 
-        if (item.Pairing == mode && item.PairNumber == number)
+        // Ha a páros forrás (a mód vagy az ének) változott, a rögzített versszak érvénytelen: automatikusra áll vissza.
+        bool sourceChanged = mode != item.Pairing || number != item.PairNumber;
+        int? verse = mode == PairingMode.None || sourceChanged ? null
+                   : PairVerseBox.SelectedIndex > 0 ? PairVerseBox.SelectedIndex : null;
+
+        if (!sourceChanged && verse == item.PairVerse)
         {
             UpdatePairUi();
             return;
         }
 
-        _session.SetPairing(PlaylistList.SelectedIndex, mode, number);
+        _session.SetPairing(PlaylistList.SelectedIndex, mode, number, verse);
         MarkDirty();
     }
 
@@ -707,6 +769,10 @@ public partial class MainWindow : Window
             PairModeBox.SelectedIndex = isHymn ? (int)item!.Pairing : 0;
             PairNumberPanel.Visibility = isHymn && item!.Pairing == PairingMode.Hymn ? Visibility.Visible : Visibility.Collapsed;
             PairNumberBox.Text = isHymn && item!.PairNumber != null ? item.PairNumber.ToString() : "";
+
+            PairVersePanel.Visibility = isHymn && item!.Pairing != PairingMode.None ? Visibility.Visible : Visibility.Collapsed;
+            FillVerseBox(PairVerseBox, isHymn ? _session.GetPairSource(item!) : null, isHymn ? item!.PairVerse : null);
+
             PairInfoText.Text = BuildPairInfo(item);
         }
         finally { _suppress = previous; }
@@ -721,7 +787,9 @@ public partial class MainWindow : Window
         switch (item.Pairing)
         {
             case PairingMode.NextVerse:
-                info = "Az aktuális versszak alatt a következő versszak is látszik, kisebb betűvel. A lépés egyesével történik.";
+                info = item.PairVerse is int fixedVerse
+                    ? $"Az aktuális versszak alatt végig a(z) {fixedVerse}. versszak látszik ugyanabból az énekből, kisebb betűvel."
+                    : "Az aktuális versszak alatt a következő versszak látszik, kisebb betűvel. A lépés egyesével történik.";
                 break;
 
             case PairingMode.Hymn:
@@ -734,6 +802,10 @@ public partial class MainWindow : Window
                 Hymn? main = _session.Hymns.FirstOrDefault(h => h.Number == item.Number);
                 if (pair == null)
                     info = $"⚠ A(z) {item.PairNumber}. ének nem található a betöltött énekfájlban.";
+                else if (item.PairVerse is int pv)
+                    info = pv > pair.Verses.Count
+                        ? $"⚠ A páros énekben nincs {pv}. versszak ({pair.Verses.Count} versszakos)."
+                        : $"A páros ének {pv}. versszaka látszik végig. A lépés az elsődleges énekhez igazodik.";
                 else if (main != null && main.Verses.Count != pair.Verses.Count)
                     info = $"⚠ Az elsődleges ének {main.Verses.Count}, a páros {pair.Verses.Count} versszakos. A lépés az elsődleges énekhez igazodik: " +
                            (pair.Verses.Count < main.Verses.Count ? "a páros szöveg a hiányzó versszakoknál üres marad."
@@ -751,6 +823,127 @@ public partial class MainWindow : Window
             info += " A páros vetítés most ki van kapcsolva (Vezérlés: „Páros vetítés” jelölő).";
         return info;
     }
+
+    /// <summary>Versszaklista egy legördülőbe: az első elem az „Automatikus”, utána az ének versszakai (1-től).</summary>
+    private static void FillVerseBox(ComboBox box, Hymn? source, int? selectedVerse)
+    {
+        var items = new List<string> { "Automatikus" };
+        if (source != null)
+            for (int i = 0; i < source.Verses.Count; i++)
+            {
+                string first = source.Verses[i].Lines.FirstOrDefault() ?? "";
+                if (first.Length > 26) first = first[..26] + "…";
+                items.Add($"{i + 1}. versszak – {first}");
+            }
+
+        box.ItemsSource = items;
+        box.SelectedIndex = selectedVerse is int v && v >= 1 && v < items.Count ? v : 0;
+    }
+
+    // -- élő páros vezérlés: beszúrás és kuka (a most vetített énekrendi elemre) --
+
+    private void UpdateLivePairUi()
+    {
+        bool previous = _suppress;
+        _suppress = true;
+        try
+        {
+            PlaylistItem? item = _session.CurrentPlaylistItem;
+            bool isHymn = item?.Kind == PlaylistItemKind.Hymn && _session.CurrentHymn != null;
+            bool usable = _session.DualEnabled && isHymn;
+            bool hasPair = usable && item!.Pairing != PairingMode.None;
+
+            LivePairNumberBox.IsEnabled = usable;
+            LivePairVerseBox.IsEnabled = usable;
+            PairInsertButton.IsEnabled = usable;
+            PairTrashButton.IsEnabled = hasPair && !_session.SecondaryHidden;
+
+            // Gépelés közben ne írjuk felül a mezőket.
+            if (!LivePairExpander.IsKeyboardFocusWithin)
+            {
+                Hymn? source = hasPair ? _session.GetPairSource(item!) : null;
+                LivePairNumberBox.Text = !hasPair ? ""
+                    : item!.Pairing == PairingMode.Hymn ? item.PairNumber?.ToString() ?? "" : item.Number?.ToString() ?? "";
+                FillVerseBox(LivePairVerseBox, source, hasPair ? item!.PairVerse : null);
+            }
+
+            if (!_session.DualEnabled)
+                LivePairInfo.Text = "A páros vetítés ki van kapcsolva (jelölő fent).";
+            else if (!isHymn)
+                LivePairInfo.Text = "Énekrendből indított éneknél használható (Énekrend fül → Vetítés innen).";
+            else if (!hasPair)
+                LivePairInfo.Text = "Nincs páros szöveg. Adja meg az ének sorszámát, válasszon versszakot, majd Beszúrás.";
+            else if (_session.SecondaryHidden)
+                LivePairInfo.Text = "A páros szöveg el van rejtve (kuka). A Beszúrás visszahozza.";
+            else
+                LivePairInfo.Text = "Látszik: " +
+                    (item!.Pairing == PairingMode.Hymn ? $"{item.PairNumber}. ének, " : "ugyanaz az ének, ") +
+                    (item.PairVerse is int v ? $"{v}. versszak." : "automatikus versszak.");
+        }
+        finally { _suppress = previous; }
+    }
+
+    private void LivePairNumberBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        => e.Handled = !e.Text.All(char.IsAsciiDigit);
+
+    private void LivePairNumberBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { RefillLiveVerses(); e.Handled = true; }
+    }
+
+    private void LivePairNumberBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_suppress) RefillLiveVerses();
+    }
+
+    /// <summary>A beírt ének versszakainak betöltése a legördülőbe (még nem módosítja a vetítést).</summary>
+    private void RefillLiveVerses()
+    {
+        Hymn? hymn = int.TryParse(LivePairNumberBox.Text, out int n)
+            ? _session.Hymns.FirstOrDefault(h => h.Number == n)
+            : null;
+
+        PlaylistItem? item = _session.CurrentPlaylistItem;
+        Hymn? active = item != null ? _session.GetPairSource(item) : null;
+        int? keep = hymn != null && ReferenceEquals(hymn, active) ? item!.PairVerse : null;   // azonos forrásnál megmarad a választás
+
+        bool previous = _suppress;
+        _suppress = true;
+        try { FillVerseBox(LivePairVerseBox, hymn, keep); }
+        finally { _suppress = previous; }
+
+        if (hymn == null && LivePairNumberBox.Text.Length > 0)
+            NoticeText.Text = $"Nincs {LivePairNumberBox.Text}. sorszámú ének a betöltött énekfájlban.";
+    }
+
+    private void PairInsert_Click(object sender, RoutedEventArgs e)
+    {
+        PlaylistItem? item = _session.CurrentPlaylistItem;
+        if (item == null || item.Kind != PlaylistItemKind.Hymn)
+        {
+            NoticeText.Text = "A beszúrás csak énekrendből vetített éneknél használható.";
+            return;
+        }
+        if (!int.TryParse(LivePairNumberBox.Text, out int number) || number is < 0 or > 9999)
+        {
+            NoticeText.Text = "Adja meg a beszúrandó ének sorszámát (0–9999).";
+            return;
+        }
+        if (!_session.Hymns.Any(h => h.Number == number))
+        {
+            NoticeText.Text = $"Nincs {number}. sorszámú ének a betöltött énekfájlban.";
+            return;
+        }
+
+        int? verse = LivePairVerseBox.SelectedIndex > 0 ? LivePairVerseBox.SelectedIndex : null;
+
+        // Ugyanazon ének = „ugyanazon ének másik versszaka”, másik ének = „másik ének párhuzamosan”.
+        PairingMode mode = number == item.Number ? PairingMode.NextVerse : PairingMode.Hymn;
+        _session.SetPairing(_session.PlaylistIndex, mode, mode == PairingMode.Hymn ? number : null, verse);
+        MarkDirty();
+    }
+
+    private void PairTrash_Click(object sender, RoutedEventArgs e) => _session.SetSecondaryHidden(true);
 
     // ---------- Beállításpanel ----------
 
@@ -805,6 +998,9 @@ public partial class MainWindow : Window
         MiniText.Text2Scale = _session.SecondaryScale;
         MiniText.OffsetX = _session.TextOffsetX;
         MiniText.OffsetY = _session.TextOffsetY;
+        MiniText.Offset2X = _session.TextOffset2X;
+        MiniText.Offset2Y = _session.TextOffset2Y;
+        MiniText.MorphMs = _session.MorphMs;
         MiniText.BackgroundImage = _session.BackgroundImage;
         MiniText.BackgroundDim = _session.BackgroundDim;
         MiniFrame.Cursor = type == ContentType.Verse ? Cursors.SizeAll : Cursors.Arrow;
@@ -949,6 +1145,7 @@ public partial class MainWindow : Window
 
         UpdateMiniPreview();
         UpdatePairUi();
+        UpdateLivePairUi();
         MediaPanel.Visibility = _session.CurrentContent == ContentType.Video ? Visibility.Visible : Visibility.Collapsed;
 
         PrevVerseButton.IsEnabled = _session.CanPrevVerse;

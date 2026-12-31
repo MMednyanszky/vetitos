@@ -62,6 +62,9 @@ public partial class ProjectionWindow : Window
         TextView.Text2Scale = _session.SecondaryScale;
         TextView.OffsetX = _session.TextOffsetX;
         TextView.OffsetY = _session.TextOffsetY;
+        TextView.Offset2X = _session.TextOffset2X;
+        TextView.Offset2Y = _session.TextOffset2Y;
+        TextView.MorphMs = _session.MorphMs;
         TextView.BackgroundImage = _session.BackgroundImage;
         TextView.BackgroundDim = _session.BackgroundDim;
 

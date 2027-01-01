@@ -123,6 +123,22 @@ A legegyszerűbb megoldás egy fekete kép: készíts egy fekete PNG-t (pl. 1920
 - **Morph animáció:** páros vetítésnél a versszakváltás, a beszúrás és a kuka finoman átúszik. Az azonos szövegű blokk mozog és méretet, színt vált (például a „következő” versszak előlép „aktuálissá”), az új szöveg előtűnik, az elmaradó elhalványul. A **⚙ Beállítások → Animáció** résznél kikapcsolható, az időtartama 150–1200 ms között állítható. Egy szöveges vetítésnél (páros szöveg nélkül) nincs animáció, a váltás azonnali.
 - A párosítás az énekrenddel együtt mentődik. Énekfájlból közvetlenül kiválasztott énekeknél a páros vetítés nem érvényesül.
 
+## OBS-be vetítés
+
+A vetített énekszöveg két módon vihető be az OBS Studióba.
+
+**1. Böngészőforrás (ajánlott).** A program helyi webszervert indít, és a szöveget tiszta, átlátszó hátterű weboldalként adja az OBS-nek.
+- A **⚙ Beállítások → OBS kimenet** résznél kapcsold be a **OBS kimenet bekapcsolása** jelölőt. A port alapértelmezése 8765, a program megjegyzi a beállítást, és induláskor is elindítja a szervert.
+- Az OBS-ben: **Források → + → Böngésző**, az URL-be a program által mutatott cím kerül (alapból `http://localhost:8765/`), szélesség 1920, magasság 1080.
+- A szöveg ugyanazt a betűtípust, színt, elrendezést, eltolást, másodlagos szöveget és morph animációt kapja, mint a vetítés, de az OBS vásznához igazodik. Elsötétítésnél a szöveg eltűnik.
+- A `?bg=1` végű cím (`http://localhost:8765/?bg=1`) a háttérszínt és a háttérképet is megjeleníti, elsötétítésnél pedig fekete képet ad.
+- **Képek és videók nem jelennek meg** a böngészőforrásban. Azokat az OBS saját forrásával (Kép, Médiaforrás) érdemes felvenni.
+- A szerver csak ezen a számítógépen érhető el (localhost). Ha az OBS másik gépen fut, a program helyett az alábbi 2. módot használd, vagy a Windows tűzfalon és URL-foglaláson (`netsh http add urlacl`) külön engedélyezd.
+- Ha a megadott port foglalt, a program ezt jelzi, és kikapcsolja a kimenetet. Válassz másik portot.
+- Ha a Windows „nincs jogosultság" üzenetet ad a port megnyitásakor, futtasd egyszer rendszergazdaként: `netsh http add urlacl url=http://localhost:8765/ user=%USERNAME%` (a port számát cseréld a sajátodra).
+
+**2. Ablakrögzítés (beállítás nélkül).** Az OBS-ben **Források → + → Ablakrögzítés**, és válaszd a **Vetítés** ablakot (rögzítési mód: *Windows 10 (1903 és újabb)*). Átlátszóság nincs, ezért a vetítés háttérszínét állítsd zöldre (`#00FF00`), és az OBS-ben tegyél a forrásra **Chroma Key** szűrőt. Teljes képernyős vetítést is rögzít, és a képek, videók is látszanak.
+
 ## Elsötétítés és előnézet
 
 - **Elsötétítés:** a kezelőablak **Elsötétítés (B)** gombja vagy a **B** billentyű fekete réteget tesz a vetítőablakra, a háttérszíntől függetlenül. Újabb megnyomásra a vetítés ugyanott folytatódik. Videónál a lejátszás is szünetel, és a visszakapcsoláskor csak akkor indul újra, ha előtte is játszott. Elsötétítés alatt is lehet versszakot vagy elemet váltani: a változás a visszakapcsoláskor válik láthatóvá. Az elsötétítést a kezelőablak piros felirata jelzi.

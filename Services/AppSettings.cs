@@ -31,6 +31,9 @@ public sealed class AppSettings
     public bool MoveTogether { get; set; } = true;       // a páros szövegek együtt mozognak-e húzáskor
     public bool MorphEnabled { get; set; } = true;
     public double MorphMs { get; set; } = 450;           // 150–1200 ms
+
+    public bool ObsEnabled { get; set; }                 // OBS böngészőforrás-kimenet (helyi webszerver)
+    public int ObsPort { get; set; } = 8765;
     public bool DualEnabled { get; set; }
     public string SecondaryColor { get; set; } = "#FFE600";
     public double SecondaryScale { get; set; } = 70;     // az elsődleges méretének %-a, 30–100
@@ -50,6 +53,7 @@ public sealed class AppSettings
         TextOffset2X = double.IsNaN(TextOffset2X) ? 0 : Math.Clamp(TextOffset2X, -0.5, 0.5);
         TextOffset2Y = double.IsNaN(TextOffset2Y) ? 0 : Math.Clamp(TextOffset2Y, -0.5, 0.5);
         MorphMs = double.IsNaN(MorphMs) ? 450 : Math.Clamp(MorphMs, 150, 1200);
+        if (ObsPort is < 1024 or > 65535) ObsPort = 8765;
         SecondaryScale = double.IsNaN(SecondaryScale) ? 70 : Math.Clamp(SecondaryScale, 30, 100);
         if (!ColorHelper.TryParse(SecondaryColor, out _)) SecondaryColor = "#FFE600";
         if (!ColorHelper.TryParse(TextColor, out _)) TextColor = "#FFFFFF";

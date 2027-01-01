@@ -52,6 +52,8 @@ public partial class MainWindow : Window
     private int _dragSlot;                // külön mozgatásnál a megfogott blokk (0: elsődleges, 1: másodlagos)
     private Point _dragStart;
     private double[] _dragOffsets = new double[4];   // a húzás kezdetén: x1, y1, x2, y2
+    private readonly ObsServer _obs;
+    private string? _obsError;
     private string? _miniImageKey;   // melyik képet töltöttük be az élő előnézetbe
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
@@ -61,6 +63,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _obs = new ObsServer(() => _settings.BackgroundImagePath);
 
         // Kisebb képernyőn (pl. 1366×768) az ablak ne lógjon ki a munkaterületről.
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 16);
@@ -539,6 +542,8 @@ public partial class MainWindow : Window
         _session.SetMorph(_settings.MorphEnabled, _settings.MorphMs);
 
         LivePairExpander.IsExpanded = _settings.DualEnabled;
+
+        InitObs();
     }
 
     private void Dual_Changed(object sender, RoutedEventArgs e)
@@ -944,6 +949,145 @@ public partial class MainWindow : Window
     }
 
     private void PairTrash_Click(object sender, RoutedEventArgs e) => _session.SetSecondaryHidden(true);
+
+    // ---------- OBS kimenet ----------
+
+    private void InitObs()
+    {
+        ObsCheck.IsChecked = _settings.ObsEnabled;
+        ObsPortBox.Text = _settings.ObsPort.ToString();
+
+        _session.Changed += PublishObs;
+        _session.AppearanceChanged += PublishObs;
+
+        if (_settings.ObsEnabled) ApplyObs();
+        else UpdateObsUi();
+    }
+
+    /// <summary>A vetítés pillanatnyi állapotának elküldése az OBS böngészőforrásoknak.</summary>
+    private void PublishObs()
+    {
+        if (!_obs.IsRunning) return;
+
+        PresentationSession s = _session;
+        double referenceHeight = MiniScreen.Height > 0 ? MiniScreen.Height : 720;   // a vetítés logikai magassága
+        bool verse = s.CurrentContent == ContentType.Verse;
+
+        _obs.Publish(new ObsState(
+            Kind: s.CurrentContent switch
+            {
+                ContentType.Verse => "verse",
+                ContentType.Image => "image",
+                ContentType.Video => "video",
+                _ => "none"
+            },
+            Text: verse ? s.CurrentVerseText : "",
+            Text2: verse ? s.CurrentSecondaryText : "",
+            Font: s.FontFamilyName,
+            MaxFontFrac: s.MaxFontSize / referenceHeight,
+            Color: ColorHelper.ToHex(s.TextColor),
+            Color2: ColorHelper.ToHex(s.SecondaryColor),
+            Scale2: s.SecondaryScale,
+            BgColor: ColorHelper.ToHex(s.BackgroundColor),
+            BgDim: s.BackgroundDim,
+            HasBgImage: s.BackgroundImage != null,
+            BgVersion: s.BackgroundImage == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(s.BackgroundImage),
+            OffsetX: s.TextOffsetX,
+            OffsetY: s.TextOffsetY,
+            Offset2X: s.TextOffset2X,
+            Offset2Y: s.TextOffset2Y,
+            Blackout: s.IsBlackout,
+            MorphMs: s.MorphMs));
+    }
+
+    /// <summary>A szerver (újra)indítása vagy leállítása a beállítások szerint.</summary>
+    private void ApplyObs()
+    {
+        _obs.Stop();
+        _obsError = null;
+
+        if (_settings.ObsEnabled)
+        {
+            try
+            {
+                _obs.Start(_settings.ObsPort);
+                PublishObs();
+            }
+            catch (HymnFormatException ex)
+            {
+                _settings.ObsEnabled = false;
+                _obsError = ex.Message;
+                MessageText.Text = ex.Message;
+
+                bool previous = _suppress;
+                _suppress = true;
+                ObsCheck.IsChecked = false;
+                _suppress = previous;
+            }
+        }
+        UpdateObsUi();
+    }
+
+    private void UpdateObsUi()
+    {
+        int port = _settings.ObsPort;
+        ObsUrlBox.Text = $"http://localhost:{port}/";
+        ObsUrlFullBox.Text = $"http://localhost:{port}/?bg=1";
+        ObsStatusText.Text = _obs.IsRunning
+            ? $"Fut a(z) {port}. porton. Az OBS-ben a fenti címet adja meg a böngészőforrásnál."
+            : _obsError ?? "Ki van kapcsolva.";
+    }
+
+    private void Obs_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        _settings.ObsEnabled = ObsCheck.IsChecked == true;
+        ApplyObs();
+    }
+
+    private void ObsPortBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        => e.Handled = !e.Text.All(char.IsAsciiDigit);
+
+    private void ObsPortBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { CommitObsPort(); e.Handled = true; }
+    }
+
+    private void ObsPortBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_suppress) CommitObsPort();
+    }
+
+    private void CommitObsPort()
+    {
+        if (!int.TryParse(ObsPortBox.Text, out int port) || port is < 1024 or > 65535)
+        {
+            ObsPortBox.Text = _settings.ObsPort.ToString();
+            MessageText.Text = "A port 1024 és 65535 közötti szám lehet.";
+            return;
+        }
+        if (port == _settings.ObsPort) return;
+
+        _settings.ObsPort = port;
+        if (_settings.ObsEnabled) ApplyObs();
+        else UpdateObsUi();
+    }
+
+    private void CopyObsUrl_Click(object sender, RoutedEventArgs e) => CopyToClipboard(ObsUrlBox.Text);
+    private void CopyObsUrlFull_Click(object sender, RoutedEventArgs e) => CopyToClipboard(ObsUrlFullBox.Text);
+
+    private void CopyToClipboard(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            MessageText.Text = "A cím a vágólapra másolva: " + text;
+        }
+        catch (Exception ex)
+        {
+            MessageText.Text = "A vágólap nem érhető el: " + ex.Message;   // pl. másik program éppen használja
+        }
+    }
 
     // ---------- Beállításpanel ----------
 
@@ -1626,6 +1770,7 @@ public partial class MainWindow : Window
     {
         if (!ConfirmDiscardPlaylist()) { e.Cancel = true; return; }   // mentetlen énekrend: a felhasználó dönt
 
+        _obs.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;   // statikus esemény: le kell iratkozni
         _settings.StartFullScreen = StartFullScreenCheck.IsChecked == true;
         SettingsService.Save(_settings);

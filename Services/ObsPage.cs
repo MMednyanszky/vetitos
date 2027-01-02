@@ -14,6 +14,8 @@ public static class ObsPage
   #bg, #dim, #blackout { position: fixed; left: 0; top: 0; right: 0; bottom: 0; display: none; }
   #bg { background-size: cover; background-position: center; background-repeat: no-repeat; }
   #blackout { background: #000; opacity: 0; }
+  #media { position: fixed; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #media img, #media video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
   #stage { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
   .blk, #probe {
     position: absolute; margin: 0; padding: 0; box-sizing: border-box; text-align: center;
@@ -26,6 +28,7 @@ public static class ObsPage
 <body>
 <div id="bg"></div>
 <div id="dim"></div>
+<div id="media"><img id="img" alt=""><video id="vid" playsinline></video></div>
 <div id="stage"></div>
 <div id="blackout"></div>
 <div id="probe"></div>
@@ -41,6 +44,10 @@ public static class ObsPage
   var bg = document.getElementById('bg');
   var dim = document.getElementById('dim');
   var blackout = document.getElementById('blackout');
+  var mediaLayer = document.getElementById('media');
+  var img = document.getElementById('img');
+  var vid = document.getElementById('vid');
+  var lastRestart = 0;
 
   function makeBlock() {
     var e = document.createElement('div');
@@ -115,6 +122,52 @@ public static class ObsPage
     return out;
   }
 
+  function playVideo() {
+    if (!vid.paused) return;
+    var p = vid.play();
+    if (p && p.catch) {
+      // Hang nélküli automatikus lejátszás tartalék (az OBS böngészője engedi a hangosat is).
+      p.catch(function () { vid.muted = true; var q = vid.play(); if (q && q.catch) q.catch(function () {}); });
+    }
+  }
+
+  // Kép és videó megjelenítése. A videó a kezelő szándéka (lejátszás/szünet/elölről) és az elsötétítés szerint fut.
+  function renderMedia(s) {
+    var isImage = s.kind === 'image' && !!s.mediaUrl;
+    var isVideo = s.kind === 'video' && !!s.mediaUrl;
+
+    // Az átlátszó változatban az elsötétítés elrejti a médiát is; a ?bg=1 változatban a fekete réteg takarja.
+    mediaLayer.style.opacity = (isImage || isVideo) && (withBg || !s.blackout) ? 1 : 0;
+
+    if (isImage) {
+      if (img.dataset.src !== s.mediaUrl) { img.dataset.src = s.mediaUrl; img.src = s.mediaUrl; }
+      img.style.display = 'block';
+    } else {
+      img.style.display = 'none';
+      if (img.dataset.src) { img.removeAttribute('src'); img.dataset.src = ''; }
+    }
+
+    if (isVideo) {
+      if (vid.dataset.src !== s.mediaUrl) {
+        vid.dataset.src = s.mediaUrl;
+        lastRestart = s.videoRestart;
+        vid.src = s.mediaUrl;
+        vid.load();
+      } else if (s.videoRestart !== lastRestart) {
+        lastRestart = s.videoRestart;
+        try { vid.currentTime = 0; } catch (e) { /* még nincs betöltve */ }
+      }
+      vid.volume = Math.min(1, Math.max(0, s.volume == null ? 1 : s.volume));
+      vid.muted = !!s.muted;
+      vid.style.display = 'block';
+      if (s.videoPlaying && !s.blackout) playVideo(); else vid.pause();
+    } else {
+      vid.pause();
+      vid.style.display = 'none';
+      if (vid.dataset.src) { vid.removeAttribute('src'); vid.load(); vid.dataset.src = ''; }   // a fájl felszabadul
+    }
+  }
+
   function render(s, animate) {
     var prev = state;
     state = s;
@@ -136,6 +189,8 @@ public static class ObsPage
       stage.style.transition = 'opacity .25s';
       stage.style.opacity = s.blackout ? 0 : 1;
     }
+
+    renderMedia(s);
 
     var texts = s.kind === 'verse' ? [s.text || '', s.text2 || ''] : ['', ''];
     var view = { text: texts[0], text2: texts[1], font: s.font, maxFontFrac: s.maxFontFrac, scale2: s.scale2,

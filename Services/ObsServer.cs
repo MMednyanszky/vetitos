@@ -26,7 +26,12 @@ public sealed record ObsState(
     double Offset2X,
     double Offset2Y,
     bool Blackout,
-    int MorphMs);
+    int MorphMs,
+    string MediaUrl,        // kép/videó esetén a /media címe (verzióval), különben üres
+    bool VideoPlaying,      // a kezelő szándéka: lejátszás vagy szünet
+    int VideoRestart,       // az „Elölről” nyomásainak száma
+    double Volume,          // 0–1
+    bool Muted);
 
 /// <summary>
 /// Helyi webszerver az OBS „Böngésző” forrásához. A szerver csak ezen a gépen érhető el (localhost).
@@ -34,12 +39,15 @@ public sealed record ObsState(
 ///   /events      Server-Sent Events: az állapot változásakor azonnal küldi az új állapotot
 ///   /state       az aktuális állapot JSON-ként
 ///   /background  a beállított háttérkép fájlja
+///   /media       az éppen vetített kép vagy videó (videóhoz tartományos letöltéssel)
 /// </summary>
 public sealed class ObsServer : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private readonly Func<string?> _backgroundPath;
+    private readonly Func<string?> _mediaPath;
+    private readonly Func<string, byte[]?>? _imageConverter;
     private readonly object _lock = new();
     private readonly List<Stream> _clients = new();
 
@@ -48,7 +56,15 @@ public sealed class ObsServer : IDisposable
     private Channel<string>? _channel;
     private volatile string _lastJson = "{}";
 
-    public ObsServer(Func<string?> backgroundPath) => _backgroundPath = backgroundPath;
+    /// <param name="backgroundPath">A háttérkép útvonala (vagy null).</param>
+    /// <param name="mediaPath">Az éppen vetített kép/videó útvonala (vagy null).</param>
+    /// <param name="imageConverter">Opcionális: a böngészők által nem támogatott képformátum (pl. TIFF) PNG-vé alakítása.</param>
+    public ObsServer(Func<string?> backgroundPath, Func<string?> mediaPath, Func<string, byte[]?>? imageConverter = null)
+    {
+        _backgroundPath = backgroundPath;
+        _mediaPath = mediaPath;
+        _imageConverter = imageConverter;
+    }
 
     public bool IsRunning => _listener?.IsListening == true;
     public int Port { get; private set; }
@@ -219,6 +235,11 @@ public sealed class ObsServer : IDisposable
                     await ServeBackgroundAsync(response);
                     break;
 
+                case "/media":
+                    response.Headers["Cache-Control"] = "no-cache";
+                    await ServeMediaAsync(context);
+                    break;
+
                 case "/events":
                     await StartEventStreamAsync(response);   // a kapcsolat nyitva marad
                     break;
@@ -261,6 +282,122 @@ public sealed class ObsServer : IDisposable
             _ => "application/octet-stream"
         };
         await WriteAsync(response, type, await File.ReadAllBytesAsync(path));
+    }
+
+    private static string ContentTypeFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".gif" => "image/gif",
+        ".bmp" => "image/bmp",
+        ".webp" => "image/webp",
+        ".mp4" or ".m4v" => "video/mp4",
+        ".webm" => "video/webm",
+        ".mov" => "video/quicktime",
+        ".wmv" => "video/x-ms-wmv",
+        ".avi" => "video/x-msvideo",
+        _ => "application/octet-stream"
+    };
+
+    private enum RangeKind { None, Valid, Unsatisfiable }
+
+    /// <summary>A Range fejléc értelmezése (csak az első tartományt kezeljük).</summary>
+    private static RangeKind ParseRange(string? header, long length, out long start, out long end)
+    {
+        start = 0;
+        end = length - 1;
+        if (string.IsNullOrWhiteSpace(header) || !header.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+            return RangeKind.None;
+
+        string spec = header[6..].Split(',')[0].Trim();
+        int dash = spec.IndexOf('-');
+        if (dash < 0) return RangeKind.None;
+
+        string first = spec[..dash].Trim(), last = spec[(dash + 1)..].Trim();
+        if (first.Length == 0)
+        {
+            // „-N”: az utolsó N bájt
+            if (!long.TryParse(last, out long suffix) || suffix <= 0) return RangeKind.Unsatisfiable;
+            start = Math.Max(0, length - suffix);
+            return length > 0 ? RangeKind.Valid : RangeKind.Unsatisfiable;
+        }
+
+        if (!long.TryParse(first, out start) || start < 0) return RangeKind.Unsatisfiable;
+        end = last.Length == 0 || !long.TryParse(last, out long parsedEnd) ? length - 1 : Math.Min(parsedEnd, length - 1);
+        return start >= length || start > end ? RangeKind.Unsatisfiable : RangeKind.Valid;
+    }
+
+    /// <summary>
+    /// Az éppen vetített kép vagy videó. A videó tartományos (Range) letöltést is támogat, mert enélkül a böngésző
+    /// nem tud tekerni, és az elején lévő információt nem tartalmazó (pl. a fájl végén indexelt) MP4 nem indul el.
+    /// </summary>
+    private async Task ServeMediaAsync(HttpListenerContext context)
+    {
+        HttpListenerResponse response = context.Response;
+        string? path = _mediaPath();   // csak az aktuális tartalom szolgálható ki
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            response.StatusCode = 404;
+            response.Close();
+            return;
+        }
+
+        string type = ContentTypeFor(path);
+
+        // A böngészők által nem támogatott képformátumok (pl. TIFF) átalakítása.
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext is ".tif" or ".tiff")
+        {
+            byte[]? png = _imageConverter?.Invoke(path);
+            if (png == null)
+            {
+                response.StatusCode = 415;
+                response.Close();
+                return;
+            }
+            await WriteAsync(response, "image/png", png);
+            return;
+        }
+
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long length = file.Length;
+
+        response.ContentType = type;
+        response.AddHeader("Accept-Ranges", "bytes");
+
+        long start = 0, end = length - 1;
+        RangeKind range = ParseRange(context.Request.Headers["Range"], length, out start, out end);
+
+        if (range == RangeKind.Unsatisfiable)
+        {
+            response.StatusCode = 416;
+            response.AddHeader("Content-Range", $"bytes */{length}");
+            response.Close();
+            return;
+        }
+        if (range == RangeKind.Valid)
+        {
+            response.StatusCode = 206;
+            response.AddHeader("Content-Range", $"bytes {start}-{end}/{length}");
+        }
+
+        long count = length == 0 ? 0 : end - start + 1;
+        response.ContentLength64 = count;
+
+        if (count > 0)
+        {
+            file.Seek(start, SeekOrigin.Begin);
+            byte[] buffer = new byte[64 * 1024];
+            long remaining = count;
+            while (remaining > 0)
+            {
+                int read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)));
+                if (read <= 0) break;
+                await response.OutputStream.WriteAsync(buffer.AsMemory(0, read));
+                remaining -= read;
+            }
+        }
+        response.Close();   // ha a böngésző közben megszakítja a letöltést, a HandleAsync elkapja a kivételt
     }
 
     private async Task StartEventStreamAsync(HttpListenerResponse response)

@@ -534,7 +534,7 @@
                         </DockPanel>
                         <TextBlock x:Name="ObsStatusText" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
                         <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
-                                   Text="OBS: Források → + → Böngésző, URL: a fenti cím, szélesség 1920, magasság 1080. A szöveg ugyanazt a betűtípust, színt, elrendezést és animációt kapja, mint a vetítés. Képek és videók nem jelennek meg benne (azokat az OBS saját forrásával vegye fel)." />
+                                   Text="OBS: Források → + → Böngésző, URL: a fenti cím, szélesség 1920, magasság 1080. A szöveg ugyanazt a betűtípust, színt, elrendezést és animációt kapja, mint a vetítés. A képek és videók is megjelennek (videónál az MP4, H.264 képpel és AAC hanggal ajánlott)." />
 
                         <TextBlock Text="Kezelőfelület" Style="{StaticResource SectionTitle}" />
                         <TextBlock Text="Megjelenés" Style="{StaticResource Caption}" />

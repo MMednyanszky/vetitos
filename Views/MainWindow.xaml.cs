@@ -54,6 +54,9 @@ public partial class MainWindow : Window
     private double[] _dragOffsets = new double[4];   // a húzás kezdetén: x1, y1, x2, y2
     private readonly ObsServer _obs;
     private string? _obsError;
+    private bool _obsVideoWants = true;   // a kezelő szándéka a videónál: lejátszás (igaz) vagy szünet
+    private int _obsRestart;              // az „Elölről” nyomásainak száma
+    private int _obsSeenVersion = -1;     // melyik tartalomverziót láttuk utoljára
     private string? _miniImageKey;   // melyik képet töltöttük be az élő előnézetbe
     private bool _suppress = true;   // igaz, amíg a felületet programból töltjük (nem felhasználói művelet)
 
@@ -63,7 +66,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _obs = new ObsServer(() => _settings.BackgroundImagePath);
+        _obs = new ObsServer(() => _settings.BackgroundImagePath, () => _session.CurrentMediaPath, ImageConverter.ToPngBytes);
 
         // Kisebb képernyőn (pl. 1366×768) az ablak ne lógjon ki a munkaterületről.
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 16);
@@ -959,6 +962,8 @@ public partial class MainWindow : Window
 
         _session.Changed += PublishObs;
         _session.AppearanceChanged += PublishObs;
+        _session.AudioChanged += PublishObs;
+        _session.MediaCommandRequested += OnObsMediaCommand;
 
         if (_settings.ObsEnabled) ApplyObs();
         else UpdateObsUi();
@@ -967,6 +972,13 @@ public partial class MainWindow : Window
     /// <summary>A vetítés pillanatnyi állapotának elküldése az OBS böngészőforrásoknak.</summary>
     private void PublishObs()
     {
+        // Új tartalomnál a videó újra automatikusan indul (mint a vetítőablakban). Ezt a szerver állapotától függetlenül követjük.
+        if (_session.ContentVersion != _obsSeenVersion)
+        {
+            _obsSeenVersion = _session.ContentVersion;
+            _obsVideoWants = true;
+        }
+
         if (!_obs.IsRunning) return;
 
         PresentationSession s = _session;
@@ -997,7 +1009,24 @@ public partial class MainWindow : Window
             Offset2X: s.TextOffset2X,
             Offset2Y: s.TextOffset2Y,
             Blackout: s.IsBlackout,
-            MorphMs: s.MorphMs));
+            MorphMs: s.MorphMs,
+            MediaUrl: s.CurrentContent is ContentType.Image or ContentType.Video ? $"/media?v={s.ContentVersion}" : "",
+            VideoPlaying: _obsVideoWants,
+            VideoRestart: _obsRestart,
+            Volume: s.Volume,
+            Muted: s.IsMuted));
+    }
+
+    /// <summary>A Lejátszás / Szünet / Elölről gombok átvétele: az OBS-ben lévő videó is követi őket.</summary>
+    private void OnObsMediaCommand(MediaCommand command)
+    {
+        switch (command)
+        {
+            case MediaCommand.Play: _obsVideoWants = true; break;
+            case MediaCommand.Pause: _obsVideoWants = false; break;
+            case MediaCommand.Restart: _obsRestart++; _obsVideoWants = true; break;
+        }
+        PublishObs();
     }
 
     /// <summary>A szerver (újra)indítása vagy leállítása a beállítások szerint.</summary>
